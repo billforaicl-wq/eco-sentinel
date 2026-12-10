@@ -7,3 +7,6 @@ dist/
 .DS_Store
 tests/results/
 *.eprj3.bak
+
+report.html
+case*.html

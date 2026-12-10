@@ -29,18 +29,24 @@
 | G6 | 停产替代变更类型：器件停产时给出替代件的影响与成本复验 | 运行测试案例 4，断言成本约束复验通过且影响集正确 | ✅ 骨架已实现 |
 | G7 | 模型接入：AI Agent 赛道须接入模型并提供可复现运行记录 | 模型适配器接口已就绪（规则引擎 + mock 先行）；真实模型台账见 `docs/model-ledger.md`，立项后逐家实测填充 | 🔶 接口就绪，实测进行中 |
 | G8 | EDA 工程接入：经嘉立创EDA CLI 读取真实工程网表/BOM 建图 | 离线 JSON/CSV 解析路线已实现；CLI 直驱路线在 Mac EDA 专业版冒烟后接入（见 `docs/555-practice-checklist.md`） | 🔶 离线路线已实现，CLI 路线待冒烟 |
-| G9 | 演示视频：30 秒真锁门开场 + 正常变更全流程 + 异常拒答 | 终端演示脚本 `demo/demo.py` 已可运行；视频版在提交期录制 | 🔶 脚本就绪，视频待录制 |
+| G9 | 演示视频：30 秒真锁门开场 + 正常变更全流程 + 异常拒答 | 终端演示脚本 `demo/demo.py` 已可运行；可视化回执（`report.html`）与一键复现（`reproduce.sh`）已就绪供录制取景；3 分钟分镜 2027-01-10 前锁版、视频提交期录制 | 🔶 取景素材就绪，分镜待锁版 |
 
 ## 快速开始
 
 环境：Python ≥ 3.10，无第三方依赖（纯标准库）。
 
 ```bash
+# 一键复现：全部测试 + 可视化回执报告（report.html，浏览器打开逐项核对）
+bash reproduce.sh
+
 # 运行全部测试案例（4 个案例，含期望回执比对）
 python3 tests/run_all.py
 
-# 单独运行一个案例并查看回执
-python3 -m eco_sentinel.cli run-case tests/cases/case1_normal_reverify
+# 单独运行一个案例并查看回执（--html 同时生成可视化回执）
+python3 -m eco_sentinel.cli run-case tests/cases/case1_normal_reverify --html case1.html
+
+# 生成全部案例的可视化回执报告
+python3 -m eco_sentinel.cli report --out report.html
 
 # 终端演示（30 秒锁门开场脚本）
 python3 demo/demo.py
@@ -74,6 +80,7 @@ eco_sentinel/
   constraints.py 约束账本：三级约束登记、触碰判定、规则求值
   engine.py      哨兵引擎：影响分析→守门→副本改版→增量复验→回执
   receipt.py     回执生成与校验（计数方程 + SHA-256 内容哈希）
+  report.py      可视化回执：单文件 HTML 报告（方程/影响图谱/签核单/哈希徽章）
   adapters.py    模型适配器接口（规则引擎 / mock / 真实模型插槽）
   io.py          离线解析：设计 JSON 与 BOM CSV 读入（CLI 路线接入点）
   cli.py         命令行入口
