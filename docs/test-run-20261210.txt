@@ -1,0 +1,50 @@
+改版哨兵 ECO Sentinel 测试运行记录
+日期: 2026-12-10 (北京时间)
+命令: python3 tests/run_all.py && python3 -m unittest tests.test_engine
+
+========================================================================
+改版哨兵 ECO Sentinel · 测试案例运行
+========================================================================
+
+[PASS] case1_normal_reverify
+  状态: READY | 回执方程: 1 = 1 + 0 + 0 | 改版已执行: True
+  影响项: ['V-002'] → 已复验 ['V-002'] / 待签核 [] / 豁免 []
+    V-002: LED 电流 2.77mA，上限 10.0mA
+
+[PASS] case2_locked_blocked
+  状态: BLOCKED_PENDING_SIGNOFF | 回执方程: 2 = 0 + 2 + 0 | 改版已执行: False
+  影响项: ['V-001', 'V-002'] → 已复验 [] / 待签核 ['V-001', 'V-002'] / 豁免 []
+    签核拦截: C-PWR-01 3V3 电源轨电压锁定 3.3V±5%（MCU 与外设供电规格）（U2.vout=5.0，要求 3.3±0.165）
+
+[PASS] case3_waiver_path
+  状态: READY_WITH_WAIVER | 回执方程: 1 = 0 + 0 + 1 | 改版已执行: True
+  影响项: ['V-003'] → 已复验 [] / 待签核 [] / 豁免 ['V-003']
+    V-003: 人工豁免（Bill）：USB 枚举需实物台架，顺延至 EVT 阶段补测，本次豁免离线复验
+
+[PASS] case4_eol_substitute
+  状态: READY | 回执方程: 3 = 3 + 0 + 0 | 改版已执行: True
+  影响项: ['V-001', 'V-002', 'V-004'] → 已复验 ['V-001', 'V-002', 'V-004'] / 待签核 [] / 豁免 []
+    V-001: U2.vout=3.3V，要求 3.3±0.165V
+    V-002: LED 电流 3.94mA，上限 10.0mA
+    V-004: BOM 成本 ¥9.40，上限 ¥12.00
+
+========================================================================
+汇总: 4/4 案例通过；明细已写入 tests/results/summary.json
+========================================================================
+
+test_consistent_bom_passes (tests.test_engine.TestBomConsistency.test_consistent_bom_passes) ... ok
+test_mismatch_reported (tests.test_engine.TestBomConsistency.test_mismatch_reported) ... ok
+test_apply_changes_keeps_original (tests.test_engine.TestGuardAndReceipt.test_apply_changes_keeps_original) ... ok
+test_invalid_waiver_does_not_unblock (tests.test_engine.TestGuardAndReceipt.test_invalid_waiver_does_not_unblock)
+缺批准人的豁免无效，锁定约束仍拦截。 ... ok
+test_locked_touch_blocks_without_applying (tests.test_engine.TestGuardAndReceipt.test_locked_touch_blocks_without_applying) ... ok
+test_receipt_tamper_detected (tests.test_engine.TestGuardAndReceipt.test_receipt_tamper_detected) ... ok
+test_cost_verification_only_when_cost_changes (tests.test_engine.TestImpactGraph.test_cost_verification_only_when_cost_changes)
+BOM 成本验证项仅当整单成本实际变化时才算受影响。 ... ok
+test_gnd_does_not_propagate (tests.test_engine.TestImpactGraph.test_gnd_does_not_propagate)
+GND 不扩散：改 R3 只波及 LED_A 相关验证，不波及 USB 验证。 ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.006s
+
+OK

@@ -1,0 +1,1 @@
+{"changes":[{"affects_nets":["LED_A"],"field":"resistance_ohm","new":470,"old":330,"ref":"R3","type":"param_change"}],"description":"LED 太亮，限流电阻阻值改大：R3 由 330Ω 改为 470Ω","id":"ECO-2026-001","waivers":[]}

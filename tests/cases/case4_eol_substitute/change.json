@@ -1,0 +1,1 @@
+{"changes":[{"affects_nets":["3V3"],"new_cost":1.1,"new_params":{"pin_compatible":true,"vout":3.3},"new_part":"TLV1117-3.3","ref":"U2","type":"part_replace"}],"description":"AMS1117-3.3 停产，换引脚兼容替代料 TLV1117-3.3","id":"ECO-2026-004","waivers":[]}
