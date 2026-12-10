@@ -1,0 +1,205 @@
+"""设计数据模型：器件 / 网络 / 约束 / 验证结论 / 变更单。
+
+离线 JSON 表示与 EDA 工程导出的网表、BOM 同构：器件带位号、型号、
+参数与成本；网络带引脚连接；约束与已验证结论显式登记依赖关系——
+依赖写得越显式，影响分析越可核。CLI 直驱路线接入时，只需把
+EDA 导出的网表/BOM 映射到同一组结构（见 io.py）。
+"""
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Component:
+    ref: str
+    part: str
+    value: str = ""
+    footprint: str = ""
+    cost: float = 0.0
+    params: dict = field(default_factory=dict)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Component":
+        return cls(
+            ref=d["ref"],
+            part=d.get("part", ""),
+            value=d.get("value", ""),
+            footprint=d.get("footprint", ""),
+            cost=float(d.get("cost", 0.0)),
+            params=dict(d.get("params", {})),
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "ref": self.ref,
+            "part": self.part,
+            "value": self.value,
+            "footprint": self.footprint,
+            "cost": self.cost,
+            "params": dict(self.params),
+        }
+
+
+@dataclass
+class Net:
+    name: str
+    pins: list = field(default_factory=list)  # [{"ref": "U1", "pin": "VDD"}, ...]
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Net":
+        return cls(name=d["name"], pins=list(d.get("pins", [])))
+
+    def refs(self) -> set:
+        return {p["ref"] for p in self.pins}
+
+
+@dataclass
+class Constraint:
+    """设计约束账本条目。level: locked（改动须人工签核）/ adjustable / free。"""
+
+    id: str
+    description: str
+    level: str  # locked | adjustable | free
+    rule: dict = field(default_factory=dict)
+    evidence: str = ""
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Constraint":
+        return cls(
+            id=d["id"],
+            description=d.get("description", ""),
+            level=d.get("level", "free"),
+            rule=dict(d.get("rule", {})),
+            evidence=d.get("evidence", ""),
+        )
+
+
+@dataclass
+class Verification:
+    """已验证结论：带依赖登记与可复验的检查规格。"""
+
+    id: str
+    name: str
+    depends_on: dict = field(default_factory=dict)  # {"components": [...], "nets": [...]}
+    check: dict = field(default_factory=dict)
+    evidence: str = ""
+    status: str = "pass"
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Verification":
+        return cls(
+            id=d["id"],
+            name=d.get("name", ""),
+            depends_on=dict(d.get("depends_on", {})),
+            check=dict(d.get("check", {})),
+            evidence=d.get("evidence", ""),
+            status=d.get("status", "pass"),
+        )
+
+    @property
+    def dep_components(self) -> set:
+        return set(self.depends_on.get("components", []))
+
+    @property
+    def dep_nets(self) -> set:
+        return set(self.depends_on.get("nets", []))
+
+
+@dataclass
+class Design:
+    name: str
+    version: str
+    components: list = field(default_factory=list)
+    nets: list = field(default_factory=list)
+    constraints: list = field(default_factory=list)
+    verifications: list = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Design":
+        return cls(
+            name=d.get("name", ""),
+            version=d.get("version", ""),
+            components=[Component.from_dict(c) for c in d.get("components", [])],
+            nets=[Net.from_dict(n) for n in d.get("nets", [])],
+            constraints=[Constraint.from_dict(c) for c in d.get("constraints", [])],
+            verifications=[Verification.from_dict(v) for v in d.get("verifications", [])],
+        )
+
+    def component(self, ref: str) -> Component:
+        for c in self.components:
+            if c.ref == ref:
+                return c
+        raise KeyError(f"component not found: {ref}")
+
+    def total_cost(self) -> float:
+        return round(sum(c.cost for c in self.components), 4)
+
+    def copy(self) -> "Design":
+        return copy.deepcopy(self)
+
+
+@dataclass
+class Change:
+    type: str  # param_change | part_replace | net_change
+    ref: str
+    param: str = ""  # param_change 时被改的参数名（JSON 键 field）
+    old: object = None
+    new: object = None
+    new_part: str = ""
+    new_cost: float | None = None
+    new_params: dict = field(default_factory=dict)
+    affects_nets: list = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Change":
+        return cls(
+            type=d["type"],
+            ref=d["ref"],
+            param=d.get("field", ""),
+            old=d.get("old"),
+            new=d.get("new"),
+            new_part=d.get("new_part", ""),
+            new_cost=d.get("new_cost"),
+            new_params=dict(d.get("new_params", {})),
+            affects_nets=list(d.get("affects_nets", [])),
+        )
+
+
+@dataclass
+class Waiver:
+    target: str  # 约束 ID 或验证项 ID
+    approver: str
+    reason: str
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Waiver":
+        return cls(target=d["target"], approver=d.get("approver", ""), reason=d.get("reason", ""))
+
+    @property
+    def valid(self) -> bool:
+        return bool(self.approver.strip()) and bool(self.reason.strip())
+
+
+@dataclass
+class ChangeOrder:
+    id: str
+    description: str
+    changes: list = field(default_factory=list)
+    waivers: list = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "ChangeOrder":
+        return cls(
+            id=d.get("id", ""),
+            description=d.get("description", ""),
+            changes=[Change.from_dict(c) for c in d.get("changes", [])],
+            waivers=[Waiver.from_dict(w) for w in d.get("waivers", [])],
+        )
+
+    def waiver_for(self, target: str) -> Waiver | None:
+        for w in self.waivers:
+            if w.target == target and w.valid:
+                return w
+        return None
