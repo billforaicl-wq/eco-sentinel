@@ -7,6 +7,8 @@ AI Agent 赛道要求接入模型并提供可复现运行记录。设计上把�
 """
 from __future__ import annotations
 
+import math
+import re
 from dataclasses import dataclass
 
 CATEGORIES = ("power_change", "part_substitute", "param_change", "interface_change", "other")
@@ -25,8 +27,53 @@ INTENT_ATTRIBUTES = ("value", "voltage", "footprint", "mpn")
 MAX_REPAIR_RETRIES = 2  # 首答 + 至多 2 次定向修复，第 3 次仍非法即熔断
 
 
-def validate_intent(payload: dict, refdes_whitelist: set) -> list:
-    """校验模型输出的结构化意图，返回错误清单（空 = 通过）。"""
+_UNIT_MULT = {"k": 1e3, "K": 1e3, "M": 1e6, "m": 1e-3, "u": 1e-6, "n": 1e-9, "p": 1e-12}
+_QTY_RE = re.compile(
+    r"^\s*(\d+(?:\.\d+)?)([kKMmunp])(\d)?\s*[A-Za-zΩµμ%]*\s*$|^\s*(\d+(?:\.\d+)?)\s*[A-Za-zΩµμ%]*\s*$"
+)
+_REFDES_RE = re.compile(r"[A-Z]{1,3}\d{1,4}")
+
+
+def _parse_quantity(text: str):
+    """解析带单位量值（含 4k7 式写法、µ/μ 与全角归一），失败返回 None。"""
+    if not isinstance(text, str):
+        return None
+    t = text.replace("µ", "u").replace("μ", "u")
+    t = "".join(chr(ord(c) - 0xFEE0) if "！" <= c <= "～" else c for c in t)
+    m = _QTY_RE.match(t)
+    if not m:
+        return None
+    if m.group(1) is not None:
+        whole, unit, frac = m.group(1), m.group(2), m.group(3)
+        val = float(whole) * _UNIT_MULT[unit]
+        if frac:
+            val += float(frac) * _UNIT_MULT[unit] / 10.0
+        return val
+    return float(m.group(4))
+
+
+def _magnitude_ok(attribute: str, val: float) -> bool:
+    """量级范围检查：挡量级笔误（如 10k 写成 10M 这类单位合法但离谱的值）。"""
+    if not math.isfinite(val) or val <= 0:
+        return False
+    if attribute == "voltage":
+        return val <= 60.0
+    return val <= 1e9
+
+
+def _norm_text(text: str) -> str:
+    return re.sub(r"\s+", "", text or "")
+
+
+def validate_intent(payload: dict, refdes_whitelist: set, source_text: str = "") -> list:
+    """校验模型输出的结构化意图，返回错误清单（空 = 通过）。
+
+    输出门保证结构合法与可追溯，不保证意图解析正确：语义合法但选错
+    位号（如把 U3 认成白名单内的 U5）门挡不住，靠 source_span 原文
+    回指与位号对账收窄。source_text 非空时启用：①每个 target 须带
+    source_span 且为变更单原文子串；②变更单中确定性抽取的位号
+    （与白名单交集）须全部出现在 targets 中，缺失按疑似漏抽取阻断。
+    """
     errors = []
     if not isinstance(payload, dict):
         return ["payload 不是 JSON 对象"]
@@ -48,6 +95,7 @@ def validate_intent(payload: dict, refdes_whitelist: set) -> list:
     if not isinstance(targets, list) or not targets:
         errors.append("非拒答态须带非空 targets 数组")
         return errors
+    target_refs = set()
     for i, t in enumerate(targets):
         if not isinstance(t, dict):
             errors.append(f"targets[{i}] 不是对象")
@@ -55,26 +103,46 @@ def validate_intent(payload: dict, refdes_whitelist: set) -> list:
         ref = t.get("refdes")
         if ref not in refdes_whitelist:
             errors.append(f"targets[{i}].refdes {ref!r} 不在当前网表位号白名单内")
+        else:
+            target_refs.add(ref)
         if t.get("attribute") not in INTENT_ATTRIBUTES:
             errors.append(f"targets[{i}].attribute 非法: {t.get('attribute')!r}")
         for key in ("from_val", "to_val"):
             val = t.get(key)
             if not isinstance(val, str) or not val.strip():
                 errors.append(f"targets[{i}].{key} 须为带单位归一化的非空字符串")
+            elif t.get("attribute") in ("value", "voltage"):
+                qty = _parse_quantity(val)
+                if qty is None or not _magnitude_ok(t.get("attribute"), qty):
+                    errors.append(f"targets[{i}].{key} 量值不可解析或量级离谱: {val!r}")
+        if source_text:
+            span = t.get("source_span", "")
+            if not isinstance(span, str) or not span.strip():
+                errors.append(f"targets[{i}] 须带 source_span（变更单原文片段）")
+            elif _norm_text(span) not in _norm_text(source_text):
+                errors.append(f"targets[{i}].source_span 不是变更单原文子串: {span!r}")
+    if source_text:
+        mentioned = set(_REFDES_RE.findall(source_text)) & set(refdes_whitelist)
+        missing = sorted(mentioned - target_refs)
+        if missing:
+            errors.append(f"变更单提及位号 {missing} 未出现在 targets 中（疑似漏抽取，阻断）")
     return errors
 
 
-def run_with_repair(produce, refdes_whitelist: set, max_retries: int = MAX_REPAIR_RETRIES) -> dict:
+def run_with_repair(
+    produce, refdes_whitelist: set, max_retries: int = MAX_REPAIR_RETRIES, source_text: str = ""
+) -> dict:
     """有界修复回路：produce(errors) 产出意图 payload，errors 为上轮校验错误。
 
     返回 {"status": "OK"|"SCHEMA_REJECTED", "payload": ..., "repair_count": n,
-    "errors": [...]}。熔断如实记失败，不静默重试、不人工兜底。
+    "errors": [...]}。修复超限即失败关闭（SCHEMA_REJECTED 转人工），
+    绝不降级采用最后一次输出；熔断如实记失败，不静默重试。
     """
     errors: list = []
     payload = None
     for attempt in range(max_retries + 1):
         payload = produce(errors)
-        errors = validate_intent(payload, refdes_whitelist)
+        errors = validate_intent(payload, refdes_whitelist, source_text=source_text)
         if not errors:
             return {"status": "OK", "payload": payload, "repair_count": attempt, "errors": []}
     return {

@@ -1,13 +1,25 @@
-"""改版回执：计数方程自检 + 内容哈希，评审可独立校验。
+"""改版回执：ID 集合方程自检 + 内容哈希，评审可复算核验。
 
-回执方程：影响项 = 已复验 + 待签核 + 豁免（三类互斥且并集等于影响集）。
-哈希为回执核心字段规范化 JSON 的 SHA-256，改动任何一项计数都会使哈希失效。
+回执方程：影响项按 ID 完全划分为已复验、待签核、豁免三类
+（互斥且穷尽，集合校验而非仅计数相等）。方程证明回执内部账目
+闭合，不证明影响集本身完整——完整性由影响图谱与扰动基准另行论证。
+哈希为回执核心字段规范化 JSON（sort_keys、UTF-8）的 SHA-256，
+绑定输入设计快照哈希、规则集与引擎版本、模型输出哈希；哈希证明
+回执与输入快照的一致性与未篡改，不证明结论正确，不含签名身份。
 """
 from __future__ import annotations
 
 import hashlib
 import json
 from dataclasses import dataclass, field
+
+ENGINE_VERSION = "0.3.0"
+RULES_VERSION = "2026.12"
+
+
+def _canonical_hash(obj) -> str:
+    canonical = json.dumps(obj, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 @dataclass
@@ -19,12 +31,21 @@ class Receipt:
     # 制造投板闸门与之隔离——有豁免或未接入全量 DRC/DFM 时强制 HOLD，
     # 增量通过不等于可直接投板。
     incremental_status: str = ""  # PASS | BLOCKED | PARTIAL_WITH_WAIVER
-    fab_gate: str = "HOLD"  # HOLD | RELEASED
+    # 投板闸门不输出放行：仅 HOLD 或 NO_BLOCKERS_PENDING_MANUAL_SIGNOFF
+    # （无阻断项·待人工投板签核）；现阶段未接全量 DRC/DFM，恒为 HOLD。
+    fab_gate: str = "HOLD"  # HOLD | NO_BLOCKERS_PENDING_MANUAL_SIGNOFF
     fab_gate_reasons: list = field(default_factory=list)
     impacted: list = field(default_factory=list)
     reverified: list = field(default_factory=list)
     pending_signoff: list = field(default_factory=list)
     waived: list = field(default_factory=list)
+    # 传播边界外验证项：模型外·未覆盖，不计为未受影响（不入方程分母）
+    model_outside: list = field(default_factory=list)
+    design_snapshot_hash: str = ""
+    drc_report_snapshot_hash: str = ""
+    rules_version: str = RULES_VERSION
+    engine_version: str = ENGINE_VERSION
+    model_output_hash: str = ""
     applied: bool = False
     signoff_sheet: dict | None = None
     waivers_used: list = field(default_factory=list)
@@ -56,9 +77,12 @@ class Receipt:
             reasons.append(f"待签核项未闭环: {sorted(self.pending_signoff)}")
         if self.waived:
             reasons.append(f"存在豁免项待台架/人工补测: {sorted(self.waived)}")
-        reasons.append("未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）")
+        if not self.drc_report_snapshot_hash:
+            reasons.append("未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）")
+        elif self.drc_report_snapshot_hash != self.design_snapshot_hash:
+            reasons.append("DRC/DFM 报告与当前设计快照哈希不一致（报告过期或错配）")
         self.fab_gate_reasons = reasons
-        self.fab_gate = "RELEASED" if not reasons else "HOLD"
+        self.fab_gate = "NO_BLOCKERS_PENDING_MANUAL_SIGNOFF" if not reasons else "HOLD"
 
     def _core(self) -> dict:
         return {
@@ -72,20 +96,26 @@ class Receipt:
             "reverified": sorted(self.reverified),
             "pending_signoff": sorted(self.pending_signoff),
             "waived": sorted(self.waived),
+            "model_outside": sorted(self.model_outside),
             "applied": self.applied,
+            "design_snapshot_hash": self.design_snapshot_hash,
+            "drc_report_snapshot_hash": self.drc_report_snapshot_hash,
+            "rules_version": self.rules_version,
+            "engine_version": self.engine_version,
+            "model_output_hash": self.model_output_hash,
         }
 
     def seal(self) -> "Receipt":
         self._derive_two_layer()
-        canonical = json.dumps(self._core(), ensure_ascii=False, sort_keys=True)
-        self.hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        if self.model_entry:
+            self.model_output_hash = _canonical_hash(self.model_entry)
+        self.hash = _canonical_hash(self._core())
         return self
 
     def verify(self) -> bool:
         if not self.equation_ok():
             return False
-        canonical = json.dumps(self._core(), ensure_ascii=False, sort_keys=True)
-        return hashlib.sha256(canonical.encode("utf-8")).hexdigest() == self.hash
+        return _canonical_hash(self._core()) == self.hash
 
     def equation_str(self) -> str:
         return (

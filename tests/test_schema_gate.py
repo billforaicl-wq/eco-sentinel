@@ -43,7 +43,46 @@ def main() -> int:
     # 始终非法 → 封顶 2 次修复后熔断 SCHEMA_REJECTED
     out = run_with_repair(lambda errors: bad_ref, WHITELIST)
     assert out["status"] == "SCHEMA_REJECTED" and out["repair_count"] == 2, f"熔断异常: {out}"
-    print("PASS test_schema_gate：白名单/拒答态/修复回路/熔断全过")
+    # 原文回指 + 位号对账（Claude 评审 2026-12-12：漏抽取阻断）
+    src = "把 R3 改为 10k，U2 换 5V 变体"
+    good_span = {
+        "intent_type": "PARAM_CHANGE",
+        "targets": [
+            {"refdes": "R3", "attribute": "value", "from_val": "1k", "to_val": "10k", "source_span": "把 R3 改为 10k"},
+            {"refdes": "U2", "attribute": "voltage", "from_val": "3.3V", "to_val": "5V", "source_span": "U2 换 5V 变体"},
+        ],
+        "rationale": "x",
+    }
+    assert validate_intent(good_span, WHITELIST, source_text=src) == [], "合法回指被误拒"
+    missing_one = {
+        "intent_type": "PARAM_CHANGE",
+        "targets": [good_span["targets"][0]],
+        "rationale": "x",
+    }
+    assert any("漏抽取" in e for e in validate_intent(missing_one, WHITELIST, source_text=src)), "漏抽取未被阻断"
+    fake_span = {
+        "intent_type": "PARAM_CHANGE",
+        "targets": [
+            {"refdes": "R3", "attribute": "value", "from_val": "1k", "to_val": "10k", "source_span": "原文里没有这句"},
+            {"refdes": "U2", "attribute": "voltage", "from_val": "3.3V", "to_val": "5V", "source_span": "U2 换 5V 变体"},
+        ],
+        "rationale": "x",
+    }
+    assert any("原文子串" in e for e in validate_intent(fake_span, WHITELIST, source_text=src)), "伪造片段未被拒"
+    # 量级检查：电压 500V 离谱、4k7 写法合法
+    bad_mag = {
+        "intent_type": "POWER_RAIL_CHANGE",
+        "targets": [{"refdes": "U2", "attribute": "voltage", "from_val": "3.3V", "to_val": "500V"}],
+        "rationale": "x",
+    }
+    assert any("量级" in e for e in validate_intent(bad_mag, WHITELIST)), "离谱量级未被拒"
+    ok_4k7 = {
+        "intent_type": "PARAM_CHANGE",
+        "targets": [{"refdes": "R3", "attribute": "value", "from_val": "1k", "to_val": "4k7"}],
+        "rationale": "x",
+    }
+    assert validate_intent(ok_4k7, WHITELIST) == [], "4k7 写法被误拒"
+    print("PASS test_schema_gate：白名单/拒答态/修复回路/熔断/回指对账/量级全过")
     return 0
 
 

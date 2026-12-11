@@ -7,11 +7,13 @@
 """
 from __future__ import annotations
 
+from dataclasses import asdict
+
 from .adapters import ModelAdapter, RuleEngineAdapter
 from .constraints import find_touches, make_signoff_sheet
 from .graph import compute_impact
 from .model import ChangeOrder, Design, Verification
-from .receipt import Receipt
+from .receipt import Receipt, _canonical_hash
 
 
 def apply_changes(design: Design, order: ChangeOrder) -> Design:
@@ -76,6 +78,8 @@ class Sentinel:
         classification = self.adapter.classify_change(order.description)
         impact = compute_impact(design, order)
         impacted = list(impact["impacted_verifications"])
+        model_outside = list(impact["beyond_boundary_verifications"])
+        design_snapshot_hash = _canonical_hash(asdict(design))
 
         after = apply_changes(design, order)
         touches = find_touches(design, after, order)
@@ -114,6 +118,8 @@ class Sentinel:
                 impact_paths=impact["paths"],
                 warnings=warnings,
                 model_entry=model_entry,
+                model_outside=model_outside,
+                design_snapshot_hash=design_snapshot_hash,
             )
             return receipt.seal()
 
@@ -159,5 +165,7 @@ class Sentinel:
             reverify_details=details,
             warnings=warnings,
             model_entry=model_entry,
+            model_outside=model_outside,
+            design_snapshot_hash=design_snapshot_hash,
         )
         return receipt.seal()

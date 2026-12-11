@@ -40,12 +40,14 @@ def _dual_badges(r: dict) -> str:
         r.get("incremental_status", ""), ("#57606a", r.get("incremental_status", ""))
     )
     gate = r.get("fab_gate", "HOLD")
-    gate_color = "#1a7f37" if gate == "RELEASED" else "#cf222e"
+    # 闸门不输出放行：无阻断项也只是待人工投板签核，用琥珀色不用绿色
+    gate_color = "#b45309" if gate == "NO_BLOCKERS_PENDING_MANUAL_SIGNOFF" else "#cf222e"
+    gate_label = "无阻断项·待人工投板签核" if gate == "NO_BLOCKERS_PENDING_MANUAL_SIGNOFF" else gate
     reasons = "".join(f"<li>{_esc(x)}</li>" for x in r.get("fab_gate_reasons", []))
     return f"""
   <div class="dual">
     <span class="status" style="background:{inc_color}">{_esc(inc_label)}</span>
-    <span class="status" style="background:{gate_color}">制造投板闸门 {_esc(gate)}</span>
+    <span class="status" style="background:{gate_color}">制造投板闸门 {_esc(gate_label)}</span>
     <span class="muted">增量通过 ≠ 可直接投板</span>
   </div>
   <ul class="gate-reasons">{reasons}</ul>"""
@@ -163,6 +165,7 @@ def render_receipt_card(r: dict) -> str:
     <div><h4>已复验</h4>{_chips(r.get('reverified', []), '#1a7f37')}</div>
     <div><h4>待签核</h4>{_chips(r.get('pending_signoff', []), '#cf222e')}</div>
     <div><h4>豁免</h4>{_chips(r.get('waived', []), '#9a6700')}</div>
+    <div><h4>模型外·未覆盖（传播边界外，不计为未受影响）</h4>{_chips(r.get('model_outside', []), '#57606a')}</div>
   </div>
   <h4>影响图谱与复验读数</h4>
   {impact_table}
@@ -222,7 +225,7 @@ def render_report(receipts: list, title: str = "改版哨兵 ECO Sentinel · 可
 </head>
 <body>
 <h1>{_esc(title)}</h1>
-<p class="sub">嘉立创EDA AI生态热身赛 · 共 {len(receipts)} 张回执，方程成立 {passed} 张。回执方程：影响项 = 已复验 + 待签核 + 豁免；哈希为回执核心字段的 SHA-256，改动计数即失效。</p>
+<p class="sub">嘉立创EDA AI生态热身赛 · 共 {len(receipts)} 张回执，方程成立 {passed} 张。回执方程：影响项按 ID 划分为已复验 + 待签核 + 豁免（互斥且穷尽）；哈希为回执核心字段规范化 JSON 的 SHA-256，绑定设计快照与版本信息，证明一致性与未篡改，不证明结论正确。</p>
 {cards}
 </body>
 </html>

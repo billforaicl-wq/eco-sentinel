@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -99,6 +100,44 @@ class TestBomConsistency(unittest.TestCase):
         rows = [{"ref": "U2", "part": "WRONG-PART", "value": "", "footprint": "", "cost": 0.85}]
         problems = check_bom_consistency(design, rows)
         self.assertTrue(any("U2" in p and "料号不一致" in p for p in problems))
+
+
+class TestGateAndBoundary(unittest.TestCase):
+    """Claude 技术评审（2026-12-12）落地项：闸门不放行、模型外标记、哈希绑定。"""
+
+    def test_fab_gate_never_releases(self):
+        design = load_design(CASE1 / "design.json")
+        order = ChangeOrder.from_dict(
+            json.loads((CASE1 / "change.json").read_text(encoding="utf-8"))
+        )
+        receipt = Sentinel().process(design, order, case="test")
+        self.assertIn(
+            receipt.fab_gate, ("HOLD", "NO_BLOCKERS_PENDING_MANUAL_SIGNOFF")
+        )
+        self.assertNotEqual(receipt.fab_gate, "RELEASED")
+        # 未接全量 DRC/DFM 时恒 HOLD
+        self.assertEqual(receipt.fab_gate, "HOLD")
+
+    def test_hash_binds_design_snapshot(self):
+        design = load_design(CASE1 / "design.json")
+        order = ChangeOrder.from_dict(
+            json.loads((CASE1 / "change.json").read_text(encoding="utf-8"))
+        )
+        receipt = Sentinel().process(design, order, case="test")
+        self.assertTrue(receipt.design_snapshot_hash)
+        self.assertTrue(receipt.verify())
+        receipt.design_snapshot_hash = "0" * 64
+        self.assertFalse(receipt.verify())
+
+    def test_model_outside_marked_not_counted(self):
+        design = load_design(CASE1 / "design.json")
+        order = ChangeOrder.from_dict(
+            json.loads((CASE1 / "change.json").read_text(encoding="utf-8"))
+        )
+        receipt = Sentinel().process(design, order, case="test")
+        # 模型外项不入方程分母、不与影响集重叠
+        self.assertFalse(set(receipt.model_outside) & set(receipt.impacted))
+        self.assertTrue(receipt.equation_ok())
 
 
 if __name__ == "__main__":

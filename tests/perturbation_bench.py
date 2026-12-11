@@ -1,17 +1,24 @@
-"""扰动召回基准：量化影响图谱召回率（J1 锁版，J2 必交项）。
+"""扰动召回基准：量化增量传播与全量重算的一致性（J1 锁版，J2 必交项）。
 
-4 个手工案例只是冒烟测试。本基准对演示板自动生成 30–50 组确定性扰动
+4 个手工案例只是冒烟测试。本基准对演示板自动生成确定性扰动
 （单点参数缩放/成本变化/引脚兼容翻转/换料 + 双点组合），以全量重算
 （Oracle：改版前后逐项重跑全部可计算检查，读数或结论变化者为真值集 T）
 与影响图谱预测集 P 对拍：
 
-- 召回率 Recall = |P ∩ T| / |T|：漏报即可能改坏板，<85% 触发 Claude
-  架构复核门（见三方分工定版）。
-- 精确率 Precision = |P ∩ T| / |P|：防「无脑全选冲召回」。
-- 平均跳过复验比例 = 1 - |P| / 全部验证项：证明增量真省工时。
+- 召回率 Recall = |P ∩ T| / |T|（影响项级，分母为真值影响项总数 N）：
+  合成集作回归测试要求 0 漏报；真实工程召回须另以人工标注集验证
+  （门槛 85%，公开漏报清单）。
+- 结论变化精确率 = |P ∩ T| / |P|：被标受影响项中重算后结论真变化的
+  占比；其余为「复验后确认不变」，是守门工具的保守代价，不等于
+  影响判断错误率。
+- 平均跳过复验比例 = 1 - |P| / 全部验证项：证明增量真省工时
+  （与图规模相关，须同报验证项总数）。
 
-注：需实物台架的检查读数恒定，Oracle 无法观测其变化；图谱按依赖登记
-保守纳入预测，这类项计入精确率分母并在明细中标注，不计入召回分母。
+口径声明（防循环论证误读）：Oracle 与图谱共用同一套检查函数，对拍
+证明的是「增量传播 ≡ 全量重算」的一致性，不等于真实工程召回；
+检查函数看不到的问题（热/机械/EMC/台架现象）两边都看不到。需实物
+台架的检查 Oracle 无法观测，不计入召回分母、单独报告；图谱按依赖
+登记保守纳入预测，这类项计入精确率分母并另给剔除口径。
 """
 from __future__ import annotations
 
@@ -122,16 +129,36 @@ def run_bench() -> dict:
     recall = sum_hit / sum_truth if sum_truth else 1.0
     precision = sum_hit / sum_pred if sum_pred else 1.0
     # 台架项读数恒定、Oracle 不可观测，结构性计入精确率分母会低估；
-    # 单独给出剔除台架项后的精确率，两口径并列不藏数。
+    # 单独给出剔除台架项后的精确率，两口径并列不藏数。台架项召回
+    # 未被本基准测量，单独声明。
     hardware_ids = {v.id for v in design.verifications if v.check.get("requires_hardware")}
     pred_excl_hw = sum(len(set(r["predicted"]) - hardware_ids) for r in rows)
     precision_excl_hw = sum_hit / pred_excl_hw if pred_excl_hw else 1.0
+    # 扰动类型分布（代表性声明）：按标签归类计数
+    def _ptype(label: str) -> str:
+        if " + " in label:
+            return "双点组合"
+        if "成本" in label:
+            return "成本变化"
+        if "翻转" in label:
+            return "布尔翻转"
+        if "换" in label:
+            return "换料"
+        return "参数缩放"
+
+    type_counts: dict = {}
+    for r in rows:
+        type_counts[_ptype(r["label"])] = type_counts.get(_ptype(r["label"]), 0) + 1
     return {
         "perturbations": len(rows),
+        "perturbation_types": type_counts,
         "total_checks": total_checks,
+        "oracle_impacted_total": sum_truth,
+        "missed_total": sum_truth - sum_hit,
         "recall": round(recall, 4),
         "precision": round(precision, 4),
         "precision_excl_hardware": round(precision_excl_hw, 4),
+        "hardware_checks_unmeasured": sorted(hardware_ids),
         "avg_skip_ratio": round(sum(skip_ratios) / len(skip_ratios), 4),
         "recall_gate": RECALL_GATE,
         "gate_pass": recall >= RECALL_GATE,
