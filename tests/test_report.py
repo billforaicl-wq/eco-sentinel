@@ -24,6 +24,13 @@ def main() -> int:
     assert "C-PWR-01" in page, "签核单未渲染被触碰的锁定约束"
     assert "批准人" in page, "豁免记录未渲染"
     assert "V-003：批准人" in page, "豁免记录未渲染豁免目标"
+    # 两层语义双徽章：增量状态与投板闸门必须隔离呈现，豁免案例闸门 HOLD
+    assert "制造投板闸门 HOLD" in page, "投板闸门徽章未渲染"
+    assert "增量通过 ≠ 可直接投板" in page, "两层语义说明未渲染"
+    assert "增量复验 PASS" in page, "增量 PASS 徽章未渲染"
+    # 锁门分屏：脉冲图谱 + 翻牌 + 按钮锁死
+    assert "影响图谱脉冲传播" in page, "锁门分屏未渲染"
+    assert "已锁门 · 改版未执行" in page, "锁门印章未渲染"
     # 方程不成立的回执必须亮红徽章（防篡改可见性）
     tampered = dict(receipts[0])
     tampered["equation_ok"] = False

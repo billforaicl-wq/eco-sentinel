@@ -8,10 +8,16 @@ from __future__ import annotations
 import html
 
 STATUS_STYLE = {
-    "READY": ("#1a7f37", "可投板"),
+    "READY": ("#1a7f37", "增量通过"),
     "READY_WITH_WAIVER": ("#9a6700", "豁免放行"),
     "BLOCKED_PENDING_SIGNOFF": ("#cf222e", "停手待签核"),
     "PENDING_SIGNOFF": ("#cf222e", "待签核"),
+}
+
+INCREMENTAL_STYLE = {
+    "PASS": ("#1a7f37", "增量复验 PASS"),
+    "PARTIAL_WITH_WAIVER": ("#9a6700", "增量复验 PARTIAL_WITH_WAIVER"),
+    "BLOCKED": ("#cf222e", "增量复验 BLOCKED"),
 }
 
 
@@ -26,6 +32,67 @@ def _chips(items, color: str) -> str:
         f'<span class="chip" style="border-color:{color};color:{color}">{_esc(i)}</span>'
         for i in items
     )
+
+
+def _dual_badges(r: dict) -> str:
+    """两层语义双徽章：增量复验状态与制造投板闸门隔离呈现（J1 锁版）。"""
+    inc_color, inc_label = INCREMENTAL_STYLE.get(
+        r.get("incremental_status", ""), ("#57606a", r.get("incremental_status", ""))
+    )
+    gate = r.get("fab_gate", "HOLD")
+    gate_color = "#1a7f37" if gate == "RELEASED" else "#cf222e"
+    reasons = "".join(f"<li>{_esc(x)}</li>" for x in r.get("fab_gate_reasons", []))
+    return f"""
+  <div class="dual">
+    <span class="status" style="background:{inc_color}">{_esc(inc_label)}</span>
+    <span class="status" style="background:{gate_color}">制造投板闸门 {_esc(gate)}</span>
+    <span class="muted">增量通过 ≠ 可直接投板</span>
+  </div>
+  <ul class="gate-reasons">{reasons}</ul>"""
+
+
+def _split_screen(r: dict) -> str:
+    """锁门左右分屏：左影响图谱脉冲传播，右约束账本翻牌 + 按钮锁死。
+
+    纯 HTML/CSS/SVG + 一段重播脚本，录屏稳定、零手抖（J1 锁版创意）。
+    """
+    signoff = r.get("signoff_sheet") or {}
+    blocked = [b for b in signoff.get("blocked_by", []) if isinstance(b, dict)]
+    if not blocked:
+        return ""
+    nodes = ["变更"] + list(r.get("impacted", [])) + [blocked[0].get("constraint_id", "锁定约束")]
+    width = max(120 * len(nodes), 360)
+    parts = []
+    for i, node in enumerate(nodes):
+        x = 10 + i * 120
+        last = i == len(nodes) - 1
+        fill = "#cf222e" if last else "#0969da"
+        parts.append(
+            f'<g class="node" style="animation-delay:{i * 0.45:.2f}s">'
+            f'<rect x="{x}" y="26" width="96" height="34" rx="8" fill="{fill}"/>'
+            f'<text x="{x + 48}" y="48" text-anchor="middle" fill="#fff" font-size="13" font-weight="600">{_esc(node)}</text></g>'
+        )
+        if i < len(nodes) - 1:
+            parts.append(
+                f'<line class="pulse" x1="{x + 96}" y1="43" x2="{x + 120}" y2="43" '
+                f'stroke="#d97706" stroke-width="3" stroke-dasharray="5 4"/>'
+            )
+    cards = "".join(
+        f'<div class="flip"><div class="flip-inner"><div class="flip-front">{_esc(b.get("constraint_id", ""))}'
+        f'<span class="muted"> 锁定约束</span></div><div class="flip-back">签核单 · {_esc(b.get("detail", ""))}</div></div></div>'
+        for b in blocked
+    )
+    return f"""
+  <div class="split">
+    <div class="split-left"><h4>影响图谱脉冲传播</h4>
+      <svg viewBox="0 0 {width} 86" width="100%" height="86" role="img">{''.join(parts)}</svg>
+    </div>
+    <div class="split-right"><h4>约束账本翻牌</h4>{cards}
+      <button class="apply-btn" disabled>应用改版到工程</button>
+      <span class="stamp">已锁门 · 改版未执行</span>
+    </div>
+  </div>
+  <button class="replay" onclick="this.closest('.card').querySelectorAll('.node,.flip-inner,.pulse').forEach(function(e){{e.style.animation='none';void e.offsetWidth;e.style.animation='';}})">重播拦截动画</button>"""
 
 
 def render_receipt_card(r: dict) -> str:
@@ -90,6 +157,8 @@ def render_receipt_card(r: dict) -> str:
     <span class="status" style="background:{color}">{_esc(r.get('status', ''))} · {label}</span>
   </header>
   <div class="equation">影响项 {_esc(r.get('equation', ''))} <span class="muted">= 已复验 + 待签核 + 豁免</span> {badge}</div>
+  {_dual_badges(r)}
+  {_split_screen(r)}
   <div class="cols">
     <div><h4>已复验</h4>{_chips(r.get('reverified', []), '#1a7f37')}</div>
     <div><h4>待签核</h4>{_chips(r.get('pending_signoff', []), '#cf222e')}</div>
@@ -132,6 +201,23 @@ def render_report(receipts: list, title: str = "改版哨兵 ECO Sentinel · 可
   .panel ul {{ margin: 6px 0; padding-left: 18px; }}
   footer {{ margin-top: 14px; color: #57606a; font-size: 12px; }}
   code {{ background: #eff1f3; padding: 1px 5px; border-radius: 4px; }}
+  .dual {{ display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }}
+  .gate-reasons {{ margin: 4px 0 8px; padding-left: 18px; color: #57606a; font-size: 12px; }}
+  .split {{ display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; border: 1px solid #ff818266; background: #fff8f6; border-radius: 8px; padding: 10px 14px; margin-top: 12px; }}
+  .node {{ opacity: 0; animation: nodeIn .4s ease forwards; }}
+  @keyframes nodeIn {{ from {{ opacity: 0; transform: translateY(6px); }} to {{ opacity: 1; transform: none; }} }}
+  .pulse {{ animation: pulseMove 1s linear infinite; }}
+  @keyframes pulseMove {{ to {{ stroke-dashoffset: -9; }} }}
+  .flip {{ perspective: 600px; margin-bottom: 8px; }}
+  .flip-inner {{ position: relative; min-height: 44px; transform-style: preserve-3d; animation: flipIn .7s ease .9s forwards; }}
+  @keyframes flipIn {{ from {{ transform: rotateY(0); }} to {{ transform: rotateY(180deg); }} }}
+  .flip-front, .flip-back {{ position: absolute; inset: 0; backface-visibility: hidden; border-radius: 8px; padding: 10px 12px; font-size: 13px; }}
+  .flip-front {{ background: #f6f8fa; border: 1px solid #d0d7de; }}
+  .flip-back {{ background: #ffebe9; border: 1.5px solid #cf222e; color: #a40e26; transform: rotateY(180deg); }}
+  .apply-btn {{ background: #eaeef2; color: #8c959f; border: 1px solid #d0d7de; border-radius: 6px; padding: 6px 14px; cursor: not-allowed; }}
+  .stamp {{ display: inline-block; margin-left: 8px; color: #cf222e; border: 2px solid #cf222e; border-radius: 6px; padding: 2px 8px; font-weight: 700; transform: rotate(-4deg); }}
+  .replay {{ margin-top: 8px; background: #fff; border: 1px solid #d0d7de; border-radius: 6px; padding: 4px 12px; cursor: pointer; }}
+
 </style>
 </head>
 <body>

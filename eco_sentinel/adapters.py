@@ -11,6 +11,79 @@ from dataclasses import dataclass
 
 CATEGORIES = ("power_change", "part_substitute", "param_change", "interface_change", "other")
 
+# 模型输出门（J1 锁版，借 KiCad Astra「模型只提意图、本地把关」）：
+# 真实模型只输出结构化 ECO 意图 JSON，本地 schema 校验 + 有界修复回路
+# 把关后才允许进入归类台账；模型绝不直接触碰网表或跳过规则引擎。
+INTENT_TYPES = (
+    "PARAM_CHANGE",
+    "COMPONENT_SWAP",
+    "POWER_RAIL_CHANGE",
+    "CONNECTOR_CHANGE",
+    "INSUFFICIENT_EVIDENCE",
+)
+INTENT_ATTRIBUTES = ("value", "voltage", "footprint", "mpn")
+MAX_REPAIR_RETRIES = 2  # 首答 + 至多 2 次定向修复，第 3 次仍非法即熔断
+
+
+def validate_intent(payload: dict, refdes_whitelist: set) -> list:
+    """校验模型输出的结构化意图，返回错误清单（空 = 通过）。"""
+    errors = []
+    if not isinstance(payload, dict):
+        return ["payload 不是 JSON 对象"]
+    intent = payload.get("intent_type")
+    if intent not in INTENT_TYPES:
+        errors.append(f"intent_type 非法: {intent!r}（须为 {INTENT_TYPES} 之一）")
+        return errors
+    rationale = payload.get("rationale", "")
+    if not isinstance(rationale, str) or len(rationale) > 100:
+        errors.append("rationale 须为 ≤100 字字符串")
+    if intent == "INSUFFICIENT_EVIDENCE":
+        missing = payload.get("missing_info")
+        if not isinstance(missing, list) or not missing or not all(
+            isinstance(m, str) and m.strip() for m in missing
+        ):
+            errors.append("INSUFFICIENT_EVIDENCE 须带非空 missing_info 字符串数组")
+        return errors
+    targets = payload.get("targets")
+    if not isinstance(targets, list) or not targets:
+        errors.append("非拒答态须带非空 targets 数组")
+        return errors
+    for i, t in enumerate(targets):
+        if not isinstance(t, dict):
+            errors.append(f"targets[{i}] 不是对象")
+            continue
+        ref = t.get("refdes")
+        if ref not in refdes_whitelist:
+            errors.append(f"targets[{i}].refdes {ref!r} 不在当前网表位号白名单内")
+        if t.get("attribute") not in INTENT_ATTRIBUTES:
+            errors.append(f"targets[{i}].attribute 非法: {t.get('attribute')!r}")
+        for key in ("from_val", "to_val"):
+            val = t.get(key)
+            if not isinstance(val, str) or not val.strip():
+                errors.append(f"targets[{i}].{key} 须为带单位归一化的非空字符串")
+    return errors
+
+
+def run_with_repair(produce, refdes_whitelist: set, max_retries: int = MAX_REPAIR_RETRIES) -> dict:
+    """有界修复回路：produce(errors) 产出意图 payload，errors 为上轮校验错误。
+
+    返回 {"status": "OK"|"SCHEMA_REJECTED", "payload": ..., "repair_count": n,
+    "errors": [...]}。熔断如实记失败，不静默重试、不人工兜底。
+    """
+    errors: list = []
+    payload = None
+    for attempt in range(max_retries + 1):
+        payload = produce(errors)
+        errors = validate_intent(payload, refdes_whitelist)
+        if not errors:
+            return {"status": "OK", "payload": payload, "repair_count": attempt, "errors": []}
+    return {
+        "status": "SCHEMA_REJECTED",
+        "payload": payload,
+        "repair_count": max_retries,
+        "errors": errors,
+    }
+
 
 @dataclass
 class Classification:
