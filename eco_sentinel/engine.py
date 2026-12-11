@@ -79,6 +79,11 @@ class Sentinel:
         impact = compute_impact(design, order)
         impacted = list(impact["impacted_verifications"])
         model_outside = list(impact["beyond_boundary_verifications"])
+        retained = [
+            v.id
+            for v in design.verifications
+            if v.id not in set(impacted) and v.id not in set(model_outside)
+        ]
         design_snapshot_hash = _canonical_hash(asdict(design))
 
         after = apply_changes(design, order)
@@ -119,6 +124,7 @@ class Sentinel:
                 warnings=warnings,
                 model_entry=model_entry,
                 model_outside=model_outside,
+                retained=retained,
                 design_snapshot_hash=design_snapshot_hash,
             )
             return receipt.seal()
@@ -166,6 +172,7 @@ class Sentinel:
             warnings=warnings,
             model_entry=model_entry,
             model_outside=model_outside,
+            retained=retained,
             design_snapshot_hash=design_snapshot_hash,
         )
         return receipt.seal()

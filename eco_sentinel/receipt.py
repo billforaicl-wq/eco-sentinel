@@ -41,6 +41,8 @@ class Receipt:
     waived: list = field(default_factory=list)
     # 传播边界外验证项：模型外·未覆盖，不计为未受影响（不入方程分母）
     model_outside: list = field(default_factory=list)
+    # 判定未波及、沿用原结论的验证项（传播深度内无依赖命中，逐项注明）
+    retained: list = field(default_factory=list)
     design_snapshot_hash: str = ""
     drc_report_snapshot_hash: str = ""
     rules_version: str = RULES_VERSION
@@ -97,6 +99,7 @@ class Receipt:
             "pending_signoff": sorted(self.pending_signoff),
             "waived": sorted(self.waived),
             "model_outside": sorted(self.model_outside),
+            "retained": sorted(self.retained),
             "applied": self.applied,
             "design_snapshot_hash": self.design_snapshot_hash,
             "drc_report_snapshot_hash": self.drc_report_snapshot_hash,

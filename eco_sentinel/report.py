@@ -165,6 +165,7 @@ def render_receipt_card(r: dict) -> str:
     <div><h4>已复验</h4>{_chips(r.get('reverified', []), '#1a7f37')}</div>
     <div><h4>待签核</h4>{_chips(r.get('pending_signoff', []), '#cf222e')}</div>
     <div><h4>豁免</h4>{_chips(r.get('waived', []), '#9a6700')}</div>
+    <div><h4>沿用原结论（传播深度内无依赖命中）</h4>{_chips(r.get('retained', []), '#57606a')}</div>
     <div><h4>模型外·未覆盖（传播边界外，不计为未受影响）</h4>{_chips(r.get('model_outside', []), '#57606a')}</div>
   </div>
   <h4>影响图谱与复验读数</h4>
