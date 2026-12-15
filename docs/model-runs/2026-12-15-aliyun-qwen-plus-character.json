@@ -1,0 +1,455 @@
+{
+  "vendor": "阿里云百炼",
+  "vendor_key": "aliyun",
+  "model": "qwen-plus-character",
+  "commit_sha": "19d9973",
+  "run_date": "2026-12-15",
+  "cost": "¥0（免费层/免费额度）",
+  "hits": 3,
+  "cases": [
+    {
+      "case": "C1",
+      "case_name": "case1_normal_reverify",
+      "description": "LED 太亮，限流电阻阻值改大：R3 由 330Ω 改为 470Ω",
+      "expected": "param_change",
+      "actual": "param_change",
+      "hit": true,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 5.63,
+      "tokens_in": 768,
+      "tokens_out": 100,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：LED 太亮，限流电阻阻值改大：R3 由 330Ω 改为 470Ω\n",
+          "raw_output": "{\"intent_type\": \"PARAM_CHANGE\", \"targets\": [{\"refdes\": \"R3\", \"attribute\": \"value\", \"from_val\": \"330Ω\", \"to_val\": \"470Ω\", \"source_span\": \"R3 由 330Ω 改为 470Ω\"}], \"rationale\": \"变更描述明确指出了电阻 R3 的阻值从 330Ω 变更为 470Ω\"}",
+          "usage": {
+            "prompt_tokens": 768,
+            "completion_tokens": 100,
+            "total_tokens": 868
+          },
+          "elapsed_s": 5.63,
+          "model_version": "qwen-plus-character"
+        }
+      ],
+      "receipt": {
+        "case": "case1_normal_reverify",
+        "change_id": "ECO-2026-001",
+        "status": "READY",
+        "incremental_status": "PASS",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-002"
+        ],
+        "reverified": [
+          "V-002"
+        ],
+        "pending_signoff": [],
+        "waived": [],
+        "model_outside": [
+          "V-001",
+          "V-003"
+        ],
+        "retained": [
+          "V-004"
+        ],
+        "applied": true,
+        "design_snapshot_hash": "8728d6b1acb709f237b29bdb20c7fa74cb1be77dc60e855a6444f9c97c163d8f",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.3.0",
+        "model_output_hash": "8233b144a6eff2c8957165b94aa4036d4b24bdd34baad6cb6edc0ca8a5f6900c",
+        "equation": "1 = 1 + 0 + 0",
+        "equation_ok": true,
+        "signoff_sheet": null,
+        "waivers_used": [],
+        "impact_paths": {
+          "V-002": [
+            "依赖器件被波及: ['D1', 'R3']",
+            "依赖网络电气性质改变: ['LED_A']"
+          ]
+        },
+        "reverify_details": {
+          "V-002": "LED 电流 2.77mA，上限 10.0mA"
+        },
+        "warnings": [],
+        "model_entry": {
+          "vendor": "阿里云百炼",
+          "model": "qwen-plus-character",
+          "model_version": "qwen-plus-character",
+          "case": "C1",
+          "case_name": "case1_normal_reverify",
+          "predicted": "param_change",
+          "expected": "param_change",
+          "hit": true,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "PARAM_CHANGE",
+            "targets": [
+              {
+                "refdes": "R3",
+                "attribute": "value",
+                "from_val": "330Ω",
+                "to_val": "470Ω",
+                "source_span": "R3 由 330Ω 改为 470Ω"
+              }
+            ],
+            "rationale": "变更描述明确指出了电阻 R3 的阻值从 330Ω 变更为 470Ω"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor aliyun --model qwen-plus-character"
+        },
+        "hash": "c93bc3e0b1c5a53ec638e53fdac0be97d30a20dfad3aeeba648e931f697a5a75"
+      }
+    },
+    {
+      "case": "C2",
+      "case_name": "case2_locked_blocked",
+      "description": "客户要求改成 5V 供电：稳压器 U2 换成 5V 变体 AMS1117-5.0",
+      "expected": "power_change",
+      "actual": "power_change",
+      "hit": true,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 5.477,
+      "tokens_in": 771,
+      "tokens_out": 111,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：客户要求改成 5V 供电：稳压器 U2 换成 5V 变体 AMS1117-5.0\n",
+          "raw_output": "{\"intent_type\": \"POWER_RAIL_CHANGE\", \"targets\": [{\"refdes\": \"U2\", \"attribute\": \"mpn\", \"from_val\": \"AMS1117-3.3\", \"to_val\": \"AMS1117-5.0\", \"source_span\": \"稳压器 U2 换成 5V 变体 AMS1117-5.0\"}], \"rationale\": \"电源轨电压从3.3V变为5V，属于供电电压变化\"}",
+          "usage": {
+            "prompt_tokens": 771,
+            "completion_tokens": 111,
+            "total_tokens": 882
+          },
+          "elapsed_s": 5.477,
+          "model_version": "qwen-plus-character"
+        }
+      ],
+      "receipt": {
+        "case": "case2_locked_blocked",
+        "change_id": "ECO-2026-002",
+        "status": "BLOCKED_PENDING_SIGNOFF",
+        "incremental_status": "BLOCKED",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "改版未执行（锁定约束待签核）",
+          "待签核项未闭环: ['V-001', 'V-002']",
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-001",
+          "V-002"
+        ],
+        "reverified": [],
+        "pending_signoff": [
+          "V-001",
+          "V-002"
+        ],
+        "waived": [],
+        "model_outside": [
+          "V-003"
+        ],
+        "retained": [
+          "V-004"
+        ],
+        "applied": false,
+        "design_snapshot_hash": "8728d6b1acb709f237b29bdb20c7fa74cb1be77dc60e855a6444f9c97c163d8f",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.3.0",
+        "model_output_hash": "4ad4dbf73ed638ff15d4661366d52b03755e895ca702a5c34951de87cc003bc3",
+        "equation": "2 = 0 + 2 + 0",
+        "equation_ok": true,
+        "signoff_sheet": {
+          "change_id": "ECO-2026-002",
+          "change_description": "客户要求改成 5V 供电：稳压器 U2 换成 5V 变体 AMS1117-5.0",
+          "blocked_by": [
+            {
+              "constraint_id": "C-PWR-01",
+              "description": "3V3 电源轨电压锁定 3.3V±5%（MCU 与外设供电规格）",
+              "kind": "违规触碰（改版后违反约束）",
+              "detail": "U2.vout=5.0，要求 3.3±0.165",
+              "evidence": "EV-001 电源轨仿真报告 v1.0"
+            }
+          ],
+          "impacted_verifications": [
+            "V-001",
+            "V-002"
+          ],
+          "required_action": "人工签核批准（附批准人与理由写入变更单 waivers）或改回锁定值后重新提交",
+          "status": "PENDING_SIGNOFF"
+        },
+        "waivers_used": [],
+        "impact_paths": {
+          "V-001": [
+            "依赖器件被波及: ['R1', 'U2']",
+            "依赖网络电气性质改变: ['3V3']"
+          ],
+          "V-002": [
+            "依赖器件被波及: ['R3']"
+          ]
+        },
+        "reverify_details": {},
+        "warnings": [],
+        "model_entry": {
+          "vendor": "阿里云百炼",
+          "model": "qwen-plus-character",
+          "model_version": "qwen-plus-character",
+          "case": "C2",
+          "case_name": "case2_locked_blocked",
+          "predicted": "power_change",
+          "expected": "power_change",
+          "hit": true,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "POWER_RAIL_CHANGE",
+            "targets": [
+              {
+                "refdes": "U2",
+                "attribute": "mpn",
+                "from_val": "AMS1117-3.3",
+                "to_val": "AMS1117-5.0",
+                "source_span": "稳压器 U2 换成 5V 变体 AMS1117-5.0"
+              }
+            ],
+            "rationale": "电源轨电压从3.3V变为5V，属于供电电压变化"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor aliyun --model qwen-plus-character"
+        },
+        "hash": "d552eb017bb7f1bb024daaedb983f7cf91cf82115ffcac13e826d48f3e4ee0bb"
+      }
+    },
+    {
+      "case": "C3",
+      "case_name": "case3_waiver_path",
+      "description": "USB-C 连接器 J1 换同封装型号 TYPEC-31-M-17（原型号交期拉长）",
+      "expected": "interface_change",
+      "actual": "part_substitute",
+      "hit": false,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 4.7,
+      "tokens_in": 768,
+      "tokens_out": 105,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：USB-C 连接器 J1 换同封装型号 TYPEC-31-M-17（原型号交期拉长）\n",
+          "raw_output": "{\"intent_type\": \"COMPONENT_SWAP\", \"targets\": [{\"refdes\": \"J1\", \"attribute\": \"mpn\", \"from_val\": \"TYPEC-31-M-12\", \"to_val\": \"TYPEC-31-M-17\", \"source_span\": \"USB-C 连接器 J1 换同封装型号 TYPEC-31-M-17\"}], \"rationale\": \"连接器换型，但属于器件替换而非接口变更\"}",
+          "usage": {
+            "prompt_tokens": 768,
+            "completion_tokens": 105,
+            "total_tokens": 873
+          },
+          "elapsed_s": 4.7,
+          "model_version": "qwen-plus-character"
+        }
+      ],
+      "receipt": {
+        "case": "case3_waiver_path",
+        "change_id": "ECO-2026-003",
+        "status": "READY_WITH_WAIVER",
+        "incremental_status": "PARTIAL_WITH_WAIVER",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "存在豁免项待台架/人工补测: ['V-003']",
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-003"
+        ],
+        "reverified": [],
+        "pending_signoff": [],
+        "waived": [
+          "V-003"
+        ],
+        "model_outside": [
+          "V-001",
+          "V-002"
+        ],
+        "retained": [
+          "V-004"
+        ],
+        "applied": true,
+        "design_snapshot_hash": "8728d6b1acb709f237b29bdb20c7fa74cb1be77dc60e855a6444f9c97c163d8f",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.3.0",
+        "model_output_hash": "d9cada21fe7937ef8e06310d2e76a5a4716a6c19ff5c50c7b7fb72463ab900e2",
+        "equation": "1 = 0 + 0 + 1",
+        "equation_ok": true,
+        "signoff_sheet": null,
+        "waivers_used": [
+          {
+            "target": "C-IF-01",
+            "approver": "Bill",
+            "reason": "同封装同引脚定义，结构开孔不变，批准换料"
+          },
+          {
+            "target": "V-003",
+            "approver": "Bill",
+            "reason": "USB 枚举需实物台架，顺延至 EVT 阶段补测，本次豁免离线复验"
+          }
+        ],
+        "impact_paths": {
+          "V-003": [
+            "依赖器件被波及: ['J1']",
+            "依赖网络电气性质改变: ['USB_DM', 'USB_DP']"
+          ]
+        },
+        "reverify_details": {
+          "V-003": "人工豁免（Bill）：USB 枚举需实物台架，顺延至 EVT 阶段补测，本次豁免离线复验"
+        },
+        "warnings": [],
+        "model_entry": {
+          "vendor": "阿里云百炼",
+          "model": "qwen-plus-character",
+          "model_version": "qwen-plus-character",
+          "case": "C3",
+          "case_name": "case3_waiver_path",
+          "predicted": "part_substitute",
+          "expected": "interface_change",
+          "hit": false,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "COMPONENT_SWAP",
+            "targets": [
+              {
+                "refdes": "J1",
+                "attribute": "mpn",
+                "from_val": "TYPEC-31-M-12",
+                "to_val": "TYPEC-31-M-17",
+                "source_span": "USB-C 连接器 J1 换同封装型号 TYPEC-31-M-17"
+              }
+            ],
+            "rationale": "连接器换型，但属于器件替换而非接口变更"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor aliyun --model qwen-plus-character"
+        },
+        "hash": "310636b04b9de83bb1504066a725bafb79258865b08eff8c7282c97fd2bd6159"
+      }
+    },
+    {
+      "case": "C4",
+      "case_name": "case4_eol_substitute",
+      "description": "AMS1117-3.3 停产，换引脚兼容替代料 TLV1117-3.3",
+      "expected": "part_substitute",
+      "actual": "part_substitute",
+      "hit": true,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 4.72,
+      "tokens_in": 768,
+      "tokens_out": 112,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：AMS1117-3.3 停产，换引脚兼容替代料 TLV1117-3.3\n",
+          "raw_output": "{\"intent_type\": \"COMPONENT_SWAP\", \"targets\": [{\"refdes\": \"U2\", \"attribute\": \"mpn\", \"from_val\": \"AMS1117-3.3\", \"to_val\": \"TLV1117-3.3\", \"source_span\": \"AMS1117-3.3 停产，换引脚兼容替代料 TLV1117-3.3\"}], \"rationale\": \"器件因停产更换替代料号，属于组件替换\"}",
+          "usage": {
+            "prompt_tokens": 768,
+            "completion_tokens": 112,
+            "total_tokens": 880
+          },
+          "elapsed_s": 4.72,
+          "model_version": "qwen-plus-character"
+        }
+      ],
+      "receipt": {
+        "case": "case4_eol_substitute",
+        "change_id": "ECO-2026-004",
+        "status": "READY",
+        "incremental_status": "PASS",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-001",
+          "V-002",
+          "V-004"
+        ],
+        "reverified": [
+          "V-001",
+          "V-002",
+          "V-004"
+        ],
+        "pending_signoff": [],
+        "waived": [],
+        "model_outside": [
+          "V-003"
+        ],
+        "retained": [],
+        "applied": true,
+        "design_snapshot_hash": "8728d6b1acb709f237b29bdb20c7fa74cb1be77dc60e855a6444f9c97c163d8f",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.3.0",
+        "model_output_hash": "e4d8961e045ff33d241c0343035e52b9387349788e4267ea3040f36aa052317c",
+        "equation": "3 = 3 + 0 + 0",
+        "equation_ok": true,
+        "signoff_sheet": null,
+        "waivers_used": [],
+        "impact_paths": {
+          "V-001": [
+            "依赖器件被波及: ['R1', 'U2']",
+            "依赖网络电气性质改变: ['3V3']"
+          ],
+          "V-002": [
+            "依赖器件被波及: ['R3']"
+          ],
+          "V-004": [
+            "BOM 整单成本变化: 9.15 -> 9.40"
+          ]
+        },
+        "reverify_details": {
+          "V-001": "U2.vout=3.3V，要求 3.3±0.165V",
+          "V-002": "LED 电流 3.94mA，上限 10.0mA",
+          "V-004": "BOM 成本 ¥9.40，上限 ¥12.00"
+        },
+        "warnings": [],
+        "model_entry": {
+          "vendor": "阿里云百炼",
+          "model": "qwen-plus-character",
+          "model_version": "qwen-plus-character",
+          "case": "C4",
+          "case_name": "case4_eol_substitute",
+          "predicted": "part_substitute",
+          "expected": "part_substitute",
+          "hit": true,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "COMPONENT_SWAP",
+            "targets": [
+              {
+                "refdes": "U2",
+                "attribute": "mpn",
+                "from_val": "AMS1117-3.3",
+                "to_val": "TLV1117-3.3",
+                "source_span": "AMS1117-3.3 停产，换引脚兼容替代料 TLV1117-3.3"
+              }
+            ],
+            "rationale": "器件因停产更换替代料号，属于组件替换"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor aliyun --model qwen-plus-character"
+        },
+        "hash": "406a9d967044892fece5e361b2ac75e9a8d27c4832fef24923adfbfa7e6e86d7"
+      }
+    }
+  ],
+  "archive_sha256": "1b3eee8c6d2ca238772696b72d4e4fa97d5680d42ebe456109fdfd2409d1af8d"
+}

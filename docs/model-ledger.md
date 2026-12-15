@@ -54,11 +54,16 @@ DASHSCOPE_API_KEY=... python3 tools/run_model_ledger.py --vendor aliyun --model 
 | Google | gemini-flash-lite-latest（modelVersion: gemini-3.5-flash-lite） | 19d9973 | C2 | power_change | power_change | PASS | 0 | 1.348 | 723/147（¥0 免费层） | 4d8b8d8191dc / 2026-12-15 | `python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest` 原始输出见 docs/model-runs/2026-12-15-google-gemini-flash-lite-latest.json |
 | Google | gemini-flash-lite-latest（modelVersion: gemini-3.5-flash-lite） | 19d9973 | C3 | interface_change | interface_change | PASS | 0 | 1.441 | 720/116（¥0 免费层） | c42080834d93 / 2026-12-15 | `python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest` 原始输出见 docs/model-runs/2026-12-15-google-gemini-flash-lite-latest.json |
 | Google | gemini-flash-lite-latest（modelVersion: gemini-3.5-flash-lite） | 19d9973 | C4 | part_substitute | part_substitute | PASS | 0 | 4.696 | 719/141（¥0 免费层） | 337615c4d0f2 / 2026-12-15 | `python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest` 原始输出见 docs/model-runs/2026-12-15-google-gemini-flash-lite-latest.json |
-| （待实测）阿里云百炼 | 千问（模型 ID 待填） | | C1–C4 | | | | | | | | 免费额度接入 |
+| 阿里云百炼 | qwen-plus-character | 19d9973 | C1 | param_change | param_change | PASS | 0 | 5.63 | 768/100（¥0 免费额度） | c93bc3e0b1c5 / 2026-12-15 | `python3 tools/run_model_ledger.py --vendor aliyun --model qwen-plus-character` 原始输出见 docs/model-runs/2026-12-15-aliyun-qwen-plus-character.json |
+| 阿里云百炼 | qwen-plus-character | 19d9973 | C2 | power_change | power_change | PASS | 0 | 5.477 | 771/111（¥0 免费额度） | d552eb017bb7 / 2026-12-15 | `python3 tools/run_model_ledger.py --vendor aliyun --model qwen-plus-character` 原始输出见 docs/model-runs/2026-12-15-aliyun-qwen-plus-character.json |
+| 阿里云百炼 | qwen-plus-character | 19d9973 | C3 | interface_change | part_substitute | FAIL | 0 | 4.7 | 768/105（¥0 免费额度） | 310636b04b9d / 2026-12-15 | C3 连接器换型误归 COMPONENT_SWAP，schema 过、语义错，如实记 FAIL 不重跑；`python3 tools/run_model_ledger.py --vendor aliyun --model qwen-plus-character` 原始输出见 docs/model-runs/2026-12-15-aliyun-qwen-plus-character.json |
+| 阿里云百炼 | qwen-plus-character | 19d9973 | C4 | part_substitute | part_substitute | PASS | 0 | 4.72 | 768/112（¥0 免费额度） | 406a9d967044 / 2026-12-15 | `python3 tools/run_model_ledger.py --vendor aliyun --model qwen-plus-character` 原始输出见 docs/model-runs/2026-12-15-aliyun-qwen-plus-character.json |
 | （待实测）嘉立创 | 自有专用 Agent | | C1–C4 | | | | | | | | 官方称预计 12-20 前开放，开放后接入 |
 | （待实测）其他免费档厂商 | 待定 | | C1–C4 | | | | | | | | 申报口径 3 家，视进度扩展 |
 
 mock-model（0.0）仅验证接口与台账格式，不计入厂商数。每家实测时按样例追加行并保留原始输出（回执 JSON 的 `model_entry` 字段含预测、期望与命中标记，可直接汇总）。
+
+2026-12-15 首批两家实测说明（零成本）：同一作品版本 19d9973、同一组 C1–C4、同一提示词（`tools/run_model_ledger.py` 内置），temperature=0，输出过本地输出门（schema+原文回指+位号对账+量级检查，修复封顶 2 次）。Google 用免费层 gemini-flash-lite-latest（回执 modelVersion 为 gemini-3.5-flash-lite）命中 4/4、修复 0 次。阿里云百炼 qwen-plus 不在本账号免费额度表内（调用会产生按量付费），qwen3-vl-plus 免费额度已耗尽，故用免费额度表内文本模型 qwen-plus-character，命中 3/4、修复 0 次；C3 连接器换型被误归 COMPONENT_SWAP（预期 interface_change），schema 通过但语义错误，如实记 FAIL，未重跑凑 PASS。嘉立创专用 Agent 预计 12-20 前开放，开放后按同一固定集接入为第 3 家。
 
 ## 影响图谱召回率基准（与台账并列的硬数据）
 
