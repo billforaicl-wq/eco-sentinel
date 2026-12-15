@@ -6,7 +6,7 @@ AI Agent 赛道要求：须接入模型并提供可复现运行记录，至少�
 
 ## 评测表定版字段（J1 锁版，2026-12-11）
 
-共 12 列，J2 按此表跑 4–6 家。版本锚点（Commit SHA）+ 厂商归口 + 修复次数 + 回执哈希四列为硬审计字段，防「拿不同版本凑通过率」。
+共 12 列，J2 按此表实测（申报口径 3 家、视进度扩展）。版本锚点（Commit SHA）+ 厂商归口 + 修复次数 + 回执哈希四列为硬审计字段，防「拿不同版本凑通过率」。
 
 | 列 | 字段 | 口径 |
 |----|------|------|
@@ -29,6 +29,8 @@ AI Agent 赛道要求：须接入模型并提供可复现运行记录，至少�
 python3 tests/run_all.py                                # 默认规则引擎基线
 python3 -m eco_sentinel.cli run-case tests/cases/case1_normal_reverify --adapter <适配器名>
 python3 tests/perturbation_bench.py                     # 影响图谱召回率基准（召回门 ≥85%）
+GEMINI_API_KEY=... python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest --commit-sha 19d9973
+DASHSCOPE_API_KEY=... python3 tools/run_model_ledger.py --vendor aliyun --model qwen-plus-character --commit-sha 19d9973
 ```
 
 ## 测试样例与预期结果（固定集，版本 v0.1.0）
@@ -48,10 +50,13 @@ python3 tests/perturbation_bench.py                     # 影响图谱召回率�
 | 本地规则引擎 | rule-engine 1.0 | 6d02b41 | C2 | power_change | power_change | PASS | 0 | <0.1 | — | 2026-12-10 | 同上 |
 | 本地规则引擎 | rule-engine 1.0 | 6d02b41 | C3 | interface_change | interface_change | PASS | 0 | <0.1 | — | 2026-12-10 | 同上 |
 | 本地规则引擎 | rule-engine 1.0 | 6d02b41 | C4 | part_substitute | part_substitute | PASS | 0 | <0.1 | — | 2026-12-10 | 同上 |
-| （待实测）Google | Gemini 免费层（模型 ID 待填） | | C1–C4 | | | | | | | | 立项后接入 |
+| Google | gemini-flash-lite-latest（modelVersion: gemini-3.5-flash-lite） | 19d9973 | C1 | param_change | param_change | PASS | 0 | 4.484 | 717/238（¥0 免费层） | 13657a6ad84a / 2026-12-15 | `python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest` 原始输出见 docs/model-runs/2026-12-15-google-gemini-flash-lite-latest.json |
+| Google | gemini-flash-lite-latest（modelVersion: gemini-3.5-flash-lite） | 19d9973 | C2 | power_change | power_change | PASS | 0 | 1.348 | 723/147（¥0 免费层） | 4d8b8d8191dc / 2026-12-15 | `python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest` 原始输出见 docs/model-runs/2026-12-15-google-gemini-flash-lite-latest.json |
+| Google | gemini-flash-lite-latest（modelVersion: gemini-3.5-flash-lite） | 19d9973 | C3 | interface_change | interface_change | PASS | 0 | 1.441 | 720/116（¥0 免费层） | c42080834d93 / 2026-12-15 | `python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest` 原始输出见 docs/model-runs/2026-12-15-google-gemini-flash-lite-latest.json |
+| Google | gemini-flash-lite-latest（modelVersion: gemini-3.5-flash-lite） | 19d9973 | C4 | part_substitute | part_substitute | PASS | 0 | 4.696 | 719/141（¥0 免费层） | 337615c4d0f2 / 2026-12-15 | `python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest` 原始输出见 docs/model-runs/2026-12-15-google-gemini-flash-lite-latest.json |
 | （待实测）阿里云百炼 | 千问（模型 ID 待填） | | C1–C4 | | | | | | | | 免费额度接入 |
 | （待实测）嘉立创 | 自有专用 Agent | | C1–C4 | | | | | | | | 官方称预计 12-20 前开放，开放后接入 |
-| （待实测）其他免费档厂商 | 待定 | | C1–C4 | | | | | | | | 目标凑 4–6 家 |
+| （待实测）其他免费档厂商 | 待定 | | C1–C4 | | | | | | | | 申报口径 3 家，视进度扩展 |
 
 mock-model（0.0）仅验证接口与台账格式，不计入厂商数。每家实测时按样例追加行并保留原始输出（回执 JSON 的 `model_entry` 字段含预测、期望与命中标记，可直接汇总）。
 

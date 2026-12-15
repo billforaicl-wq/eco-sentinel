@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""多模型台账实测运行器（J2）。
+
+同一组固定案例 C1-C4、同一提示词、同一作品版本，逐家跑真实模型：
+模型只做「自然语言变更描述 -> 结构化 ECO 意图 JSON」，输出过本地输出门
+（schema 校验 + 原文回指 + 位号对账 + 量级检查，见 eco_sentinel/adapters.py），
+校验失败把精确报错回灌模型定向修复，封顶 2 次，超限记 SCHEMA_REJECTED
+失败关闭，不手工改模型输出凑 PASS。
+
+用法（公开复现，自备免费层 Key）：
+  GEMINI_API_KEY=... python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest
+  DASHSCOPE_API_KEY=... python3 tools/run_model_ledger.py --vendor aliyun --model qwen-plus-character
+
+原始输出、每轮修复、Token/耗时与引擎回执（含 model_entry 预测/期望/命中）
+写入 docs/model-runs/<日期>-<vendor>-<model>.json，台账行打印到 stdout，
+人工核对后填入 docs/model-ledger.md（12 列定版字段）。
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from eco_sentinel.adapters import Classification, ModelAdapter, run_with_repair
+from eco_sentinel.engine import Sentinel
+from eco_sentinel.io import load_change_order, load_design
+
+CASES = [
+    ("C1", "case1_normal_reverify"),
+    ("C2", "case2_locked_blocked"),
+    ("C3", "case3_waiver_path"),
+    ("C4", "case4_eol_substitute"),
+]
+
+# 意图枚举 -> 台账归类枚举（docs/model-ledger.md 预期列口径）
+INTENT_TO_CATEGORY = {
+    "PARAM_CHANGE": "param_change",
+    "POWER_RAIL_CHANGE": "power_change",
+    "CONNECTOR_CHANGE": "interface_change",
+    "COMPONENT_SWAP": "part_substitute",
+    "INSUFFICIENT_EVIDENCE": "INSUFFICIENT_EVIDENCE",
+}
+
+PROMPT_TEMPLATE = """你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。
+只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。
+
+intent_type 只能取以下枚举之一：
+- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器
+- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）
+- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）
+- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变
+- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）
+
+非拒答时输出格式：
+{{"intent_type": "...", "targets": [{{"refdes": "位号", "attribute": "value|voltage|footprint|mpn", "from_val": "变更前值", "to_val": "变更后值", "source_span": "变更描述原文片段"}}], "rationale": "不超过100字的理由"}}
+
+规则：
+- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。
+- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。
+- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。
+- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。
+- 描述中提到的每个位号都必须出现在 targets 中。
+
+当前 BOM（位号 | 料号 | 值 | 封装）：
+{bom}
+
+变更描述：{description}
+"""
+
+
+def build_prompt(design, description: str) -> str:
+    bom = "\n".join(
+        f"{c.ref} | {c.part} | {c.value} | {c.footprint}" for c in design.components
+    )
+    return PROMPT_TEMPLATE.format(bom=bom, description=description)
+
+
+def extract_json(text: str):
+    """从模型原始输出抽 JSON 对象；抽不出返回带标记的 dict 交输出门拒绝。"""
+    s = (text or "").strip()
+    s = re.sub(r"^```(?:json)?\s*", "", s)
+    s = re.sub(r"\s*```$", "", s)
+    start, end = s.find("{"), s.rfind("}")
+    if start < 0 or end < start:
+        return {"_unparseable_raw": s[:500]}
+    try:
+        return json.loads(s[start : end + 1])
+    except json.JSONDecodeError:
+        return {"_unparseable_raw": s[:500]}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        raise RuntimeError("redirect refused, verify the endpoint")
+
+
+def http_post_json(url: str, payload: dict, headers: dict, timeout: int = 120) -> dict:
+    """默认传输层：环境变量 Key 直连。本地安全凭据注入时由驱动脚本替换此函数，
+    请求 URL/载荷/表头结构保持一致。"""
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", **headers},
+        method="POST",
+    )
+    try:
+        with urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "replace")[:500]
+        raise RuntimeError(f"HTTP {e.code} {url}: {body}") from e
+
+
+def call_google(model: str, prompt: str) -> tuple[str, dict, str]:
+    key = os.environ.get("GEMINI_API_KEY", "")
+    headers = {"x-goog-api-key": key} if key else {}
+    data = http_post_json(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0},
+        },
+        headers,
+    )
+    parts = data["candidates"][0]["content"]["parts"]
+    text = "".join(p.get("text", "") for p in parts)
+    usage_raw = data.get("usageMetadata", {})
+    usage = {
+        "prompt_tokens": usage_raw.get("promptTokenCount"),
+        "completion_tokens": usage_raw.get("candidatesTokenCount"),
+        "total_tokens": usage_raw.get("totalTokenCount"),
+    }
+    return text, usage, data.get("modelVersion", model)
+
+
+# 百炼免费额度表内模型硬白名单（2026-12-11 控制台实测）：表外模型（如 qwen-plus）
+# 免费额度耗尽后会产生按量付费账单，一律拒绝调用，杜绝付费。
+ALIYUN_FREE_TABLE_MODELS = {
+    "qwen3-vl-plus",
+    "qwen-vl-ocr",
+    "qwen-plus-character",
+    "qwen3-vl-embedding",
+    "qwen3-vl-rerank",
+}
+ALIYUN_BASE_URL = os.environ.get(
+    "DASHSCOPE_BASE_URL",
+    "https://ws-qftdoo7fekmcygex.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+)
+
+
+def call_aliyun(model: str, prompt: str) -> tuple[str, dict, str]:
+    if model not in ALIYUN_FREE_TABLE_MODELS:
+        raise RuntimeError(f"模型 {model} 不在百炼免费额度表内，拒绝调用（防付费）")
+    key = os.environ.get("DASHSCOPE_API_KEY", "")
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    data = http_post_json(
+        f"{ALIYUN_BASE_URL}/chat/completions",
+        {
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0,
+        },
+        headers,
+    )
+    text = data["choices"][0]["message"]["content"]
+    usage_raw = data.get("usage", {})
+    usage = {
+        "prompt_tokens": usage_raw.get("prompt_tokens"),
+        "completion_tokens": usage_raw.get("completion_tokens"),
+        "total_tokens": usage_raw.get("total_tokens"),
+    }
+    return text, usage, data.get("model", model)
+
+
+VENDORS = {
+    "google": ("Google", call_google),
+    "aliyun": ("阿里云百炼", call_aliyun),
+}
+
+
+class _FixedAdapter(ModelAdapter):
+    """把模型归类结果喂给引擎出回执；引擎判定不依赖归类，仅台账比对用。"""
+
+    def __init__(self, name: str, version: str, category: str):
+        self.name = name
+        self.version = version
+        self._category = category
+
+    def classify_change(self, description: str) -> Classification:
+        return Classification(category=self._category, confidence=0.0, rationale="模型意图归类")
+
+
+def run_vendor(vendor: str, model: str, commit_sha: str) -> dict:
+    vendor_label, call = VENDORS[vendor]
+    run_date = date.today().isoformat()
+    results = []
+    for case_id, case_name in CASES:
+        case_dir = ROOT / "tests" / "cases" / case_name
+        design = load_design(case_dir / "design.json")
+        order = load_change_order(case_dir / "change.json")
+        expected = json.loads((case_dir / "expected.json").read_text(encoding="utf-8"))[
+            "expected_category"
+        ]
+        whitelist = {c.ref for c in design.components}
+        base_prompt = build_prompt(design, order.description)
+        attempts = []
+
+        def produce(errors, _base=base_prompt):
+            if not errors:
+                prompt = _base
+            else:
+                prev = attempts[-1]["raw_output"] if attempts else ""
+                prompt = (
+                    _base
+                    + "\n\n你上一次的输出未通过本地 schema 校验。\n上一次输出：\n"
+                    + prev
+                    + "\n校验错误：\n- "
+                    + "\n- ".join(errors)
+                    + "\n请修正后重新只输出一个 JSON 对象，source_span 必须逐字照抄变更描述原文片段。"
+                )
+            t0 = time.time()
+            raw, usage, model_version = call(model, prompt)
+            elapsed = time.time() - t0
+            attempts.append(
+                {
+                    "prompt": prompt,
+                    "raw_output": raw,
+                    "usage": usage,
+                    "elapsed_s": round(elapsed, 3),
+                    "model_version": model_version,
+                }
+            )
+            return extract_json(raw)
+
+        gate = run_with_repair(produce, whitelist, source_text=order.description)
+        if gate["status"] == "OK":
+            intent = gate["payload"].get("intent_type", "")
+            actual = INTENT_TO_CATEGORY.get(intent, intent)
+        else:
+            actual = "SCHEMA_REJECTED"
+        hit = actual == expected
+
+        adapter = _FixedAdapter(
+            name=model,
+            version=attempts[-1]["model_version"] if attempts else model,
+            category=actual if actual in ("param_change", "power_change", "interface_change", "part_substitute") else "other",
+        )
+        receipt = Sentinel(adapter=adapter).process(design, order, case=case_name)
+        receipt.model_entry = {
+            "vendor": vendor_label,
+            "model": model,
+            "model_version": adapter.version,
+            "case": case_id,
+            "case_name": case_name,
+            "predicted": actual,
+            "expected": expected,
+            "hit": hit,
+            "gate_status": gate["status"],
+            "repair_count": gate["repair_count"],
+            "gate_errors": gate["errors"],
+            "intent_payload": gate["payload"],
+            "run_command": f"python3 tools/run_model_ledger.py --vendor {vendor} --model {model}",
+        }
+        receipt.seal()
+        assert receipt.verify(), f"{case_id} 回执自检失败"
+
+        total_elapsed = round(sum(a["elapsed_s"] for a in attempts), 3)
+        tokens_in = sum(a["usage"].get("prompt_tokens") or 0 for a in attempts)
+        tokens_out = sum(a["usage"].get("completion_tokens") or 0 for a in attempts)
+        results.append(
+            {
+                "case": case_id,
+                "case_name": case_name,
+                "description": order.description,
+                "expected": expected,
+                "actual": actual,
+                "hit": hit,
+                "gate_status": gate["status"],
+                "repair_count": gate["repair_count"],
+                "gate_errors": gate["errors"],
+                "elapsed_s": total_elapsed,
+                "tokens_in": tokens_in,
+                "tokens_out": tokens_out,
+                "attempts": attempts,
+                "receipt": receipt.to_dict(),
+            }
+        )
+        print(
+            f"{case_id} {case_name}: expected={expected} actual={actual} "
+            f"hit={hit} repairs={gate['repair_count']} elapsed={total_elapsed}s "
+            f"tokens={tokens_in}/{tokens_out} receipt={receipt.hash[:12]}"
+        )
+
+    archive = {
+        "vendor": vendor_label,
+        "vendor_key": vendor,
+        "model": model,
+        "commit_sha": commit_sha,
+        "run_date": run_date,
+        "cost": "¥0（免费层/免费额度）",
+        "hits": sum(1 for r in results if r["hit"]),
+        "cases": results,
+    }
+    archive["archive_sha256"] = hashlib.sha256(
+        json.dumps(archive, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    out = ROOT / "docs" / "model-runs" / f"{run_date}-{vendor}-{model}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(archive, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"留档: {out.relative_to(ROOT)} sha256={archive['archive_sha256'][:12]} 命中 {archive['hits']}/4")
+    return archive
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="多模型台账实测（C1-C4 固定集）")
+    parser.add_argument("--vendor", required=True, choices=sorted(VENDORS))
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--commit-sha", default="", help="作品版本锚点（7 位短哈希）")
+    args = parser.parse_args()
+    archive = run_vendor(args.vendor, args.model, args.commit_sha)
+    return 0 if archive["hits"] == 4 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
