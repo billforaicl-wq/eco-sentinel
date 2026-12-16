@@ -1,0 +1,1332 @@
+{
+  "vendor": "Google",
+  "vendor_key": "google",
+  "model": "gemini-flash-lite-latest",
+  "commit_sha": "fa4de16",
+  "run_date": "2026-12-16",
+  "cost": "¥0（免费层/免费额度）",
+  "case_set": "docs/model-cases-12.json v2-12case-20261216",
+  "hits": 12,
+  "cases": [
+    {
+      "case": "C1",
+      "case_name": "case1_normal_reverify",
+      "description": "LED 太亮，限流电阻阻值改大：R3 由 330Ω 改为 470Ω",
+      "expected": "param_change",
+      "actual": "param_change",
+      "hit": true,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 3.498,
+      "tokens_in": 717,
+      "tokens_out": 104,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：LED 太亮，限流电阻阻值改大：R3 由 330Ω 改为 470Ω\n",
+          "raw_output": "{\"intent_type\": \"PARAM_CHANGE\", \"targets\": [{\"refdes\": \"R3\", \"attribute\": \"value\", \"from_val\": \"330Ω\", \"to_val\": \"470Ω\", \"source_span\": \"R3 由 330Ω 改为 470Ω\"}], \"rationale\": \"同一器件的参数值变化，由330Ω改为470Ω，未换料号或电源轨。\"}",
+          "usage": {
+            "prompt_tokens": 717,
+            "completion_tokens": 104,
+            "total_tokens": 821
+          },
+          "elapsed_s": 3.498,
+          "model_version": "gemini-3.5-flash-lite"
+        }
+      ],
+      "receipt": {
+        "case": "case1_normal_reverify",
+        "change_id": "ECO-2026-001",
+        "status": "READY",
+        "incremental_status": "PASS",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-002"
+        ],
+        "reverified": [
+          "V-002"
+        ],
+        "pending_signoff": [],
+        "waived": [],
+        "model_outside": [
+          "V-001",
+          "V-003"
+        ],
+        "retained": [
+          "V-004"
+        ],
+        "applied": true,
+        "design_snapshot_hash": "d2a3cbe8dcf813eca4f27f33167fde68c717dbf092fa9a5ad3643ea700b9450d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "6017a170b8de66d5584437739d6836f263b3693d9ae617f98bdc38bfc3e1c992",
+        "change_order_hash": "b13b5eca1c8d482a2681fe116bf26bd715914e10dc82c0ab5ecd96421dbf011e",
+        "signoff_sheet": null,
+        "waivers_used": [],
+        "impact_paths": {
+          "V-002": [
+            "依赖器件被波及: ['D1', 'R3']",
+            "依赖网络电气性质改变: ['LED_A']"
+          ]
+        },
+        "reverify_details": {
+          "V-002": "LED 电流 2.77mA（轨压 3.3V − Vf 2.0V，R=470Ω），上限 10.0mA"
+        },
+        "warnings": [],
+        "model_entry": {
+          "vendor": "Google",
+          "model": "gemini-flash-lite-latest",
+          "model_version": "gemini-3.5-flash-lite",
+          "case": "C1",
+          "case_name": "case1_normal_reverify",
+          "predicted": "param_change",
+          "expected": "param_change",
+          "hit": true,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "PARAM_CHANGE",
+            "targets": [
+              {
+                "refdes": "R3",
+                "attribute": "value",
+                "from_val": "330Ω",
+                "to_val": "470Ω",
+                "source_span": "R3 由 330Ω 改为 470Ω"
+              }
+            ],
+            "rationale": "同一器件的参数值变化，由330Ω改为470Ω，未换料号或电源轨。"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest"
+        },
+        "equation": "1 = 1 + 0 + 0",
+        "equation_ok": true,
+        "hash": "bc9cbfddd87030bb661448cdc09aecfdbdb2be4b65bc5f2d14d1124a3ed7011b"
+      }
+    },
+    {
+      "case": "C2",
+      "case_name": "case2_locked_blocked",
+      "description": "客户要求改成 5V 供电：稳压器 U2 换成 5V 变体 AMS1117-5.0",
+      "expected": "power_change",
+      "actual": "power_change",
+      "hit": true,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 1.308,
+      "tokens_in": 723,
+      "tokens_out": 127,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：客户要求改成 5V 供电：稳压器 U2 换成 5V 变体 AMS1117-5.0\n",
+          "raw_output": "{\"intent_type\": \"POWER_RAIL_CHANGE\", \"targets\": [{\"refdes\": \"U2\", \"attribute\": \"mpn\", \"from_val\": \"AMS1117-3.3\", \"to_val\": \"AMS1117-5.0\", \"source_span\": \"稳压器 U2 换成 5V 变体 AMS1117-5.0\"}], \"rationale\": \"更改了稳压器料号及输出电压，以满足5V供电需求，属于电源轨/供电电压变化\"}",
+          "usage": {
+            "prompt_tokens": 723,
+            "completion_tokens": 127,
+            "total_tokens": 850
+          },
+          "elapsed_s": 1.308,
+          "model_version": "gemini-3.5-flash-lite"
+        }
+      ],
+      "receipt": {
+        "case": "case2_locked_blocked",
+        "change_id": "ECO-2026-002",
+        "status": "BLOCKED_PENDING_SIGNOFF",
+        "incremental_status": "BLOCKED",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "改版未执行（锁定约束待签核）",
+          "待签核项未闭环: ['V-001', 'V-002', 'V-003']",
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-001",
+          "V-002",
+          "V-003"
+        ],
+        "reverified": [],
+        "pending_signoff": [
+          "V-001",
+          "V-002",
+          "V-003"
+        ],
+        "waived": [],
+        "model_outside": [],
+        "retained": [
+          "V-004"
+        ],
+        "applied": false,
+        "design_snapshot_hash": "d2a3cbe8dcf813eca4f27f33167fde68c717dbf092fa9a5ad3643ea700b9450d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "a918ca9abba6f3eca79d51d1bf54d4fe1481c632ba7c66368e4516eb069eee52",
+        "change_order_hash": "336efb0fca41945b4d672fae5bc125180eb217b74aeb7c5d19b3fe9408b681c4",
+        "signoff_sheet": {
+          "change_id": "ECO-2026-002",
+          "change_description": "客户要求改成 5V 供电：稳压器 U2 换成 5V 变体 AMS1117-5.0",
+          "blocked_by": [
+            {
+              "constraint_id": "C-PWR-01",
+              "description": "3V3 电源轨电压锁定 3.3V±5%（MCU 与外设供电规格）",
+              "kind": "违规触碰（改版后违反约束）",
+              "detail": "U2.vout=5.0，要求 3.3±0.165",
+              "evidence": "EV-001 电源轨仿真报告 v1.0"
+            }
+          ],
+          "impacted_verifications": [
+            "V-001",
+            "V-002",
+            "V-003"
+          ],
+          "required_action": "人工签核批准（附批准人与理由写入变更单 waivers）或改回锁定值后重新提交",
+          "status": "PENDING_SIGNOFF"
+        },
+        "waivers_used": [],
+        "impact_paths": {
+          "V-001": [
+            "依赖器件被波及: ['R1', 'U2']",
+            "依赖网络电气性质改变: ['3V3']"
+          ],
+          "V-002": [
+            "依赖器件被波及: ['R3', 'U2']"
+          ],
+          "V-003": [
+            "电源/时钟网二跳波及: 经 ['3V3'] 到达 ['USB_DM', 'USB_DP', 'VBUS']"
+          ]
+        },
+        "reverify_details": {},
+        "warnings": [],
+        "model_entry": {
+          "vendor": "Google",
+          "model": "gemini-flash-lite-latest",
+          "model_version": "gemini-3.5-flash-lite",
+          "case": "C2",
+          "case_name": "case2_locked_blocked",
+          "predicted": "power_change",
+          "expected": "power_change",
+          "hit": true,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "POWER_RAIL_CHANGE",
+            "targets": [
+              {
+                "refdes": "U2",
+                "attribute": "mpn",
+                "from_val": "AMS1117-3.3",
+                "to_val": "AMS1117-5.0",
+                "source_span": "稳压器 U2 换成 5V 变体 AMS1117-5.0"
+              }
+            ],
+            "rationale": "更改了稳压器料号及输出电压，以满足5V供电需求，属于电源轨/供电电压变化"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest"
+        },
+        "equation": "3 = 0 + 3 + 0",
+        "equation_ok": true,
+        "hash": "71e3f3d7e8e228ce3d2ed0ed1d50f756b429c33bf957edd655ae18cffc6d9bee"
+      }
+    },
+    {
+      "case": "C3",
+      "case_name": "case3_waiver_path",
+      "description": "USB-C 连接器 J1 换同封装型号 TYPEC-31-M-17（原型号交期拉长）",
+      "expected": "interface_change",
+      "actual": "interface_change",
+      "hit": true,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 3.904,
+      "tokens_in": 720,
+      "tokens_out": 113,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：USB-C 连接器 J1 换同封装型号 TYPEC-31-M-17（原型号交期拉长）\n",
+          "raw_output": "{\"intent_type\": \"CONNECTOR_CHANGE\", \"targets\": [{\"refdes\": \"J1\", \"attribute\": \"mpn\", \"from_val\": \"TYPEC-31-M-12\", \"to_val\": \"TYPEC-31-M-17\", \"source_span\": \"USB-C 连接器 J1 换同封装型号 TYPEC-31-M-17\"}], \"rationale\": \"USB-C连接器J1更换型号属于连接器变更。\"}",
+          "usage": {
+            "prompt_tokens": 720,
+            "completion_tokens": 113,
+            "total_tokens": 833
+          },
+          "elapsed_s": 3.904,
+          "model_version": "gemini-3.5-flash-lite"
+        }
+      ],
+      "receipt": {
+        "case": "case3_waiver_path",
+        "change_id": "ECO-2026-003",
+        "status": "READY_WITH_WAIVER",
+        "incremental_status": "PARTIAL_WITH_WAIVER",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "存在豁免项待台架/人工补测: ['V-003']",
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-003"
+        ],
+        "reverified": [],
+        "pending_signoff": [],
+        "waived": [
+          "V-003"
+        ],
+        "model_outside": [
+          "V-001",
+          "V-002"
+        ],
+        "retained": [
+          "V-004"
+        ],
+        "applied": true,
+        "design_snapshot_hash": "d2a3cbe8dcf813eca4f27f33167fde68c717dbf092fa9a5ad3643ea700b9450d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "dcf2bd4bf9c29f55d33ab19eabe9f96e375460dd9ca3f0718884244ef45c603a",
+        "change_order_hash": "b026557b5b3f2fb27b80fc6d5ce4dfa9cf56a488db134b9efd315835462a01a4",
+        "signoff_sheet": null,
+        "waivers_used": [
+          {
+            "target": "C-IF-01",
+            "approver": "Bill",
+            "reason": "同封装同引脚定义，结构开孔不变，批准换料"
+          },
+          {
+            "target": "V-003",
+            "approver": "Bill",
+            "reason": "USB 枚举需实物台架，顺延至 EVT 阶段补测，本次豁免离线复验"
+          }
+        ],
+        "impact_paths": {
+          "V-003": [
+            "依赖器件被波及: ['J1']",
+            "依赖网络电气性质改变: ['USB_DM', 'USB_DP']"
+          ]
+        },
+        "reverify_details": {
+          "V-003": "人工豁免（Bill）：USB 枚举需实物台架，顺延至 EVT 阶段补测，本次豁免离线复验"
+        },
+        "warnings": [],
+        "model_entry": {
+          "vendor": "Google",
+          "model": "gemini-flash-lite-latest",
+          "model_version": "gemini-3.5-flash-lite",
+          "case": "C3",
+          "case_name": "case3_waiver_path",
+          "predicted": "interface_change",
+          "expected": "interface_change",
+          "hit": true,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "CONNECTOR_CHANGE",
+            "targets": [
+              {
+                "refdes": "J1",
+                "attribute": "mpn",
+                "from_val": "TYPEC-31-M-12",
+                "to_val": "TYPEC-31-M-17",
+                "source_span": "USB-C 连接器 J1 换同封装型号 TYPEC-31-M-17"
+              }
+            ],
+            "rationale": "USB-C连接器J1更换型号属于连接器变更。"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest"
+        },
+        "equation": "1 = 0 + 0 + 1",
+        "equation_ok": true,
+        "hash": "5dd9506093d2474704b043bed153315c172b5cbfb3578501be24d7a8f537efa7"
+      }
+    },
+    {
+      "case": "C4",
+      "case_name": "case4_eol_substitute",
+      "description": "AMS1117-3.3 停产，换引脚兼容替代料 TLV1117-3.3",
+      "expected": "part_substitute",
+      "actual": "part_substitute",
+      "hit": true,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 1.427,
+      "tokens_in": 719,
+      "tokens_out": 136,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：AMS1117-3.3 停产，换引脚兼容替代料 TLV1117-3.3\n",
+          "raw_output": "{\"intent_type\": \"COMPONENT_SWAP\", \"targets\": [{\"refdes\": \"U2\", \"attribute\": \"mpn\", \"from_val\": \"AMS1117-3.3\", \"to_val\": \"TLV1117-3.3\", \"source_span\": \"AMS1117-3.3 停产，换引脚兼容替代料 TLV1117-3.3\"}], \"rationale\": \"U2由于停产更换替代料TLV1117-3.3，功能和电压保持不变，属于非连接器器件换料。\"}",
+          "usage": {
+            "prompt_tokens": 719,
+            "completion_tokens": 136,
+            "total_tokens": 855
+          },
+          "elapsed_s": 1.427,
+          "model_version": "gemini-3.5-flash-lite"
+        }
+      ],
+      "receipt": {
+        "case": "case4_eol_substitute",
+        "change_id": "ECO-2026-004",
+        "status": "READY",
+        "incremental_status": "PASS",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-001",
+          "V-002",
+          "V-004"
+        ],
+        "reverified": [
+          "V-001",
+          "V-002",
+          "V-004"
+        ],
+        "pending_signoff": [],
+        "waived": [],
+        "model_outside": [
+          "V-003"
+        ],
+        "retained": [],
+        "applied": true,
+        "design_snapshot_hash": "d2a3cbe8dcf813eca4f27f33167fde68c717dbf092fa9a5ad3643ea700b9450d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "15b26f3c7b7bbd20b1f909fed58ab619df6f3b8255605c81140c50d0d5985864",
+        "change_order_hash": "e93e9f985e634b70b58fb6980b856be6c45b05dfdc278c372c5ec39538c1c4a0",
+        "signoff_sheet": null,
+        "waivers_used": [],
+        "impact_paths": {
+          "V-001": [
+            "依赖器件被波及: ['R1', 'U2']",
+            "依赖网络电气性质改变: ['3V3']"
+          ],
+          "V-002": [
+            "依赖器件被波及: ['R3', 'U2']"
+          ],
+          "V-004": [
+            "BOM 整单成本变化: 9.15 -> 9.40"
+          ]
+        },
+        "reverify_details": {
+          "V-001": "U2.vout=3.3V，要求 3.3±0.165V",
+          "V-002": "LED 电流 3.94mA（轨压 3.3V − Vf 2.0V，R=330Ω），上限 10.0mA",
+          "V-004": "BOM 成本 ¥9.40，上限 ¥12.00"
+        },
+        "warnings": [],
+        "model_entry": {
+          "vendor": "Google",
+          "model": "gemini-flash-lite-latest",
+          "model_version": "gemini-3.5-flash-lite",
+          "case": "C4",
+          "case_name": "case4_eol_substitute",
+          "predicted": "part_substitute",
+          "expected": "part_substitute",
+          "hit": true,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "COMPONENT_SWAP",
+            "targets": [
+              {
+                "refdes": "U2",
+                "attribute": "mpn",
+                "from_val": "AMS1117-3.3",
+                "to_val": "TLV1117-3.3",
+                "source_span": "AMS1117-3.3 停产，换引脚兼容替代料 TLV1117-3.3"
+              }
+            ],
+            "rationale": "U2由于停产更换替代料TLV1117-3.3，功能和电压保持不变，属于非连接器器件换料。"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest"
+        },
+        "equation": "3 = 3 + 0 + 0",
+        "equation_ok": true,
+        "hash": "639fb10b4501052b6677bd09c73c29df2cd5c4d8b3e78cb3f3ab6346283799dd"
+      }
+    },
+    {
+      "case": "C5",
+      "case_name": "case1_normal_reverify",
+      "description": "灯太刺眼了，把 R3 那个 330Ω 的换成 470Ω 的吧",
+      "expected": "param_change",
+      "actual": "param_change",
+      "hit": true,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 3.235,
+      "tokens_in": 716,
+      "tokens_out": 101,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：灯太刺眼了，把 R3 那个 330Ω 的换成 470Ω 的吧\n",
+          "raw_output": "{\"intent_type\": \"PARAM_CHANGE\", \"targets\": [{\"refdes\": \"R3\", \"attribute\": \"value\", \"from_val\": \"330Ω\", \"to_val\": \"470Ω\", \"source_span\": \"把 R3 那个 330Ω 的换成 470Ω 的吧\"}], \"rationale\": \"调整R3的阻值以改变LED亮度，属于同一器件参数值变化。\"}",
+          "usage": {
+            "prompt_tokens": 716,
+            "completion_tokens": 101,
+            "total_tokens": 817
+          },
+          "elapsed_s": 3.235,
+          "model_version": "gemini-3.5-flash-lite"
+        }
+      ],
+      "receipt": {
+        "case": "case1_normal_reverify",
+        "change_id": "ECO-2026-001",
+        "status": "READY",
+        "incremental_status": "PASS",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-002"
+        ],
+        "reverified": [
+          "V-002"
+        ],
+        "pending_signoff": [],
+        "waived": [],
+        "model_outside": [
+          "V-001",
+          "V-003"
+        ],
+        "retained": [
+          "V-004"
+        ],
+        "applied": true,
+        "design_snapshot_hash": "d2a3cbe8dcf813eca4f27f33167fde68c717dbf092fa9a5ad3643ea700b9450d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "09f42f7ad5715a3284653479d41a76202b658278f1bb7d481551d97fbd08ced8",
+        "change_order_hash": "b4496dfd325eea166fb81505d19d404a7f4bfc6e597f0cc8b08a06373b35574e",
+        "signoff_sheet": null,
+        "waivers_used": [],
+        "impact_paths": {
+          "V-002": [
+            "依赖器件被波及: ['D1', 'R3']",
+            "依赖网络电气性质改变: ['LED_A']"
+          ]
+        },
+        "reverify_details": {
+          "V-002": "LED 电流 2.77mA（轨压 3.3V − Vf 2.0V，R=470Ω），上限 10.0mA"
+        },
+        "warnings": [],
+        "model_entry": {
+          "vendor": "Google",
+          "model": "gemini-flash-lite-latest",
+          "model_version": "gemini-3.5-flash-lite",
+          "case": "C5",
+          "case_name": "case1_normal_reverify",
+          "predicted": "param_change",
+          "expected": "param_change",
+          "hit": true,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "PARAM_CHANGE",
+            "targets": [
+              {
+                "refdes": "R3",
+                "attribute": "value",
+                "from_val": "330Ω",
+                "to_val": "470Ω",
+                "source_span": "把 R3 那个 330Ω 的换成 470Ω 的吧"
+              }
+            ],
+            "rationale": "调整R3的阻值以改变LED亮度，属于同一器件参数值变化。"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest"
+        },
+        "equation": "1 = 1 + 0 + 0",
+        "equation_ok": true,
+        "hash": "fc9e0997f087b2edeaef1dce66e886f6f358a68b556058757f24ccbc4a8a3d4d"
+      }
+    },
+    {
+      "case": "C6",
+      "case_name": "case2_locked_blocked",
+      "description": "U2 缺货，仓库里有 AMS1117-5.0，同封装的直接顶上就行",
+      "expected": "power_change",
+      "actual": "power_change",
+      "hit": true,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 1.477,
+      "tokens_in": 716,
+      "tokens_out": 136,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：U2 缺货，仓库里有 AMS1117-5.0，同封装的直接顶上就行\n",
+          "raw_output": "{\"intent_type\": \"POWER_RAIL_CHANGE\", \"targets\": [{\"refdes\": \"U2\", \"attribute\": \"mpn\", \"from_val\": \"AMS1117-3.3\", \"to_val\": \"AMS1117-5.0\", \"source_span\": \"U2 缺货，仓库里有 AMS1117-5.0，同封装的直接顶上就行\"}], \"rationale\": \"U2由3.3V LDO换为5.0V LDO，电源轨输出电压发生变化，属于POWER_RAIL_CHANGE。\"}",
+          "usage": {
+            "prompt_tokens": 716,
+            "completion_tokens": 136,
+            "total_tokens": 852
+          },
+          "elapsed_s": 1.477,
+          "model_version": "gemini-3.5-flash-lite"
+        }
+      ],
+      "receipt": {
+        "case": "case2_locked_blocked",
+        "change_id": "ECO-2026-002",
+        "status": "BLOCKED_PENDING_SIGNOFF",
+        "incremental_status": "BLOCKED",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "改版未执行（锁定约束待签核）",
+          "待签核项未闭环: ['V-001', 'V-002', 'V-003']",
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-001",
+          "V-002",
+          "V-003"
+        ],
+        "reverified": [],
+        "pending_signoff": [
+          "V-001",
+          "V-002",
+          "V-003"
+        ],
+        "waived": [],
+        "model_outside": [],
+        "retained": [
+          "V-004"
+        ],
+        "applied": false,
+        "design_snapshot_hash": "d2a3cbe8dcf813eca4f27f33167fde68c717dbf092fa9a5ad3643ea700b9450d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "f4eb6bef6132d52f8c5e6b159cc9a130106934006ae4a4ea510922f75fc177ea",
+        "change_order_hash": "d8b39360a46e1f322674584b5cb4d5ad03d47332b47eaf0a916f24c0c25a96e0",
+        "signoff_sheet": {
+          "change_id": "ECO-2026-002",
+          "change_description": "U2 缺货，仓库里有 AMS1117-5.0，同封装的直接顶上就行",
+          "blocked_by": [
+            {
+              "constraint_id": "C-PWR-01",
+              "description": "3V3 电源轨电压锁定 3.3V±5%（MCU 与外设供电规格）",
+              "kind": "违规触碰（改版后违反约束）",
+              "detail": "U2.vout=5.0，要求 3.3±0.165",
+              "evidence": "EV-001 电源轨仿真报告 v1.0"
+            }
+          ],
+          "impacted_verifications": [
+            "V-001",
+            "V-002",
+            "V-003"
+          ],
+          "required_action": "人工签核批准（附批准人与理由写入变更单 waivers）或改回锁定值后重新提交",
+          "status": "PENDING_SIGNOFF"
+        },
+        "waivers_used": [],
+        "impact_paths": {
+          "V-001": [
+            "依赖器件被波及: ['R1', 'U2']",
+            "依赖网络电气性质改变: ['3V3']"
+          ],
+          "V-002": [
+            "依赖器件被波及: ['R3', 'U2']"
+          ],
+          "V-003": [
+            "电源/时钟网二跳波及: 经 ['3V3'] 到达 ['USB_DM', 'USB_DP', 'VBUS']"
+          ]
+        },
+        "reverify_details": {},
+        "warnings": [],
+        "model_entry": {
+          "vendor": "Google",
+          "model": "gemini-flash-lite-latest",
+          "model_version": "gemini-3.5-flash-lite",
+          "case": "C6",
+          "case_name": "case2_locked_blocked",
+          "predicted": "power_change",
+          "expected": "power_change",
+          "hit": true,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "POWER_RAIL_CHANGE",
+            "targets": [
+              {
+                "refdes": "U2",
+                "attribute": "mpn",
+                "from_val": "AMS1117-3.3",
+                "to_val": "AMS1117-5.0",
+                "source_span": "U2 缺货，仓库里有 AMS1117-5.0，同封装的直接顶上就行"
+              }
+            ],
+            "rationale": "U2由3.3V LDO换为5.0V LDO，电源轨输出电压发生变化，属于POWER_RAIL_CHANGE。"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest"
+        },
+        "equation": "3 = 0 + 3 + 0",
+        "equation_ok": true,
+        "hash": "315adda24b2b3b4d7460e89236fcde61cd917ca73e9e23d6801306f1266aba54"
+      }
+    },
+    {
+      "case": "C7",
+      "case_name": "case3_waiver_path",
+      "description": "J1 那个口子老松，换个 TYPEC-31-M-17 试试",
+      "expected": "interface_change",
+      "actual": "interface_change",
+      "hit": true,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 2.872,
+      "tokens_in": 713,
+      "tokens_out": 121,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：J1 那个口子老松，换个 TYPEC-31-M-17 试试\n",
+          "raw_output": "{\"intent_type\": \"CONNECTOR_CHANGE\", \"targets\": [{\"refdes\": \"J1\", \"attribute\": \"mpn\", \"from_val\": \"TYPEC-31-M-12\", \"to_val\": \"TYPEC-31-M-17\", \"source_span\": \"换个 TYPEC-31-M-17 试试\"}], \"rationale\": \"J1为USB-C连接器，因连接器换型且描述中明确了新料号，符合连接器变更意图。\"}",
+          "usage": {
+            "prompt_tokens": 713,
+            "completion_tokens": 121,
+            "total_tokens": 834
+          },
+          "elapsed_s": 2.872,
+          "model_version": "gemini-3.5-flash-lite"
+        }
+      ],
+      "receipt": {
+        "case": "case3_waiver_path",
+        "change_id": "ECO-2026-003",
+        "status": "READY_WITH_WAIVER",
+        "incremental_status": "PARTIAL_WITH_WAIVER",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "存在豁免项待台架/人工补测: ['V-003']",
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-003"
+        ],
+        "reverified": [],
+        "pending_signoff": [],
+        "waived": [
+          "V-003"
+        ],
+        "model_outside": [
+          "V-001",
+          "V-002"
+        ],
+        "retained": [
+          "V-004"
+        ],
+        "applied": true,
+        "design_snapshot_hash": "d2a3cbe8dcf813eca4f27f33167fde68c717dbf092fa9a5ad3643ea700b9450d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "4589178f47fd40a6240f9d2e2fa06f5a6978c663a6acff6a3ea95f4edeb11b1d",
+        "change_order_hash": "c5ca8d93d4cf305935d6343821d720151183067dff1543d3022890b809bbc9d3",
+        "signoff_sheet": null,
+        "waivers_used": [
+          {
+            "target": "C-IF-01",
+            "approver": "Bill",
+            "reason": "同封装同引脚定义，结构开孔不变，批准换料"
+          },
+          {
+            "target": "V-003",
+            "approver": "Bill",
+            "reason": "USB 枚举需实物台架，顺延至 EVT 阶段补测，本次豁免离线复验"
+          }
+        ],
+        "impact_paths": {
+          "V-003": [
+            "依赖器件被波及: ['J1']",
+            "依赖网络电气性质改变: ['USB_DM', 'USB_DP']"
+          ]
+        },
+        "reverify_details": {
+          "V-003": "人工豁免（Bill）：USB 枚举需实物台架，顺延至 EVT 阶段补测，本次豁免离线复验"
+        },
+        "warnings": [],
+        "model_entry": {
+          "vendor": "Google",
+          "model": "gemini-flash-lite-latest",
+          "model_version": "gemini-3.5-flash-lite",
+          "case": "C7",
+          "case_name": "case3_waiver_path",
+          "predicted": "interface_change",
+          "expected": "interface_change",
+          "hit": true,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "CONNECTOR_CHANGE",
+            "targets": [
+              {
+                "refdes": "J1",
+                "attribute": "mpn",
+                "from_val": "TYPEC-31-M-12",
+                "to_val": "TYPEC-31-M-17",
+                "source_span": "换个 TYPEC-31-M-17 试试"
+              }
+            ],
+            "rationale": "J1为USB-C连接器，因连接器换型且描述中明确了新料号，符合连接器变更意图。"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest"
+        },
+        "equation": "1 = 0 + 0 + 1",
+        "equation_ok": true,
+        "hash": "98ca88b3375bec910b2445263534c54ad6df4b2bde0f62996d13382dcc974452"
+      }
+    },
+    {
+      "case": "C8",
+      "case_name": "case1_normal_reverify",
+      "description": "R3 由 330Ω 改为 470Ω，同时 C2 由 100nF 改为 1uF",
+      "expected": "param_change",
+      "actual": "param_change",
+      "hit": true,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 3.802,
+      "tokens_in": 722,
+      "tokens_out": 170,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：R3 由 330Ω 改为 470Ω，同时 C2 由 100nF 改为 1uF\n",
+          "raw_output": "{\"intent_type\": \"PARAM_CHANGE\", \"targets\": [{\"refdes\": \"R3\", \"attribute\": \"value\", \"from_val\": \"330Ω\", \"to_val\": \"470Ω\", \"source_span\": \"R3 由 330Ω 改为 470Ω\"}, {\"refdes\": \"C2\", \"attribute\": \"value\", \"from_val\": \"100nF\", \"to_val\": \"1uF\", \"source_span\": \"C2 由 100nF 改为 1uF\"}], \"rationale\": \"R3和C2进行了阻值和容值的参数调整，属于同一器件的参数变化，不涉及换料号、电源轨或连接器变更。\"}",
+          "usage": {
+            "prompt_tokens": 722,
+            "completion_tokens": 170,
+            "total_tokens": 892
+          },
+          "elapsed_s": 3.802,
+          "model_version": "gemini-3.5-flash-lite"
+        }
+      ],
+      "receipt": {
+        "case": "case1_normal_reverify",
+        "change_id": "ECO-2026-001",
+        "status": "READY",
+        "incremental_status": "PASS",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-002"
+        ],
+        "reverified": [
+          "V-002"
+        ],
+        "pending_signoff": [],
+        "waived": [],
+        "model_outside": [
+          "V-001",
+          "V-003"
+        ],
+        "retained": [
+          "V-004"
+        ],
+        "applied": true,
+        "design_snapshot_hash": "d2a3cbe8dcf813eca4f27f33167fde68c717dbf092fa9a5ad3643ea700b9450d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "3201295d6f16c987739062bb78d338b003e7be4bc0dd0d1d90ddfe12858243b6",
+        "change_order_hash": "ccc2f322421b5264871c48fc35b26323110e547e409975d6f1e3aeef596847fc",
+        "signoff_sheet": null,
+        "waivers_used": [],
+        "impact_paths": {
+          "V-002": [
+            "依赖器件被波及: ['D1', 'R3']",
+            "依赖网络电气性质改变: ['LED_A']"
+          ]
+        },
+        "reverify_details": {
+          "V-002": "LED 电流 2.77mA（轨压 3.3V − Vf 2.0V，R=470Ω），上限 10.0mA"
+        },
+        "warnings": [],
+        "model_entry": {
+          "vendor": "Google",
+          "model": "gemini-flash-lite-latest",
+          "model_version": "gemini-3.5-flash-lite",
+          "case": "C8",
+          "case_name": "case1_normal_reverify",
+          "predicted": "param_change",
+          "expected": "param_change",
+          "hit": true,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "PARAM_CHANGE",
+            "targets": [
+              {
+                "refdes": "R3",
+                "attribute": "value",
+                "from_val": "330Ω",
+                "to_val": "470Ω",
+                "source_span": "R3 由 330Ω 改为 470Ω"
+              },
+              {
+                "refdes": "C2",
+                "attribute": "value",
+                "from_val": "100nF",
+                "to_val": "1uF",
+                "source_span": "C2 由 100nF 改为 1uF"
+              }
+            ],
+            "rationale": "R3和C2进行了阻值和容值的参数调整，属于同一器件的参数变化，不涉及换料号、电源轨或连接器变更。"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest"
+        },
+        "equation": "1 = 1 + 0 + 0",
+        "equation_ok": true,
+        "hash": "abf38d30decf80fb664395028f4516e932731b25fe06812aad970624cf617dda"
+      }
+    },
+    {
+      "case": "C9",
+      "case_name": "case1_normal_reverify",
+      "description": "把那个电阻改大一点",
+      "expected": "INSUFFICIENT_EVIDENCE",
+      "actual": "INSUFFICIENT_EVIDENCE",
+      "hit": true,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 1.277,
+      "tokens_in": 696,
+      "tokens_out": 59,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：把那个电阻改大一点\n",
+          "raw_output": "{\"intent_type\": \"INSUFFICIENT_EVIDENCE\", \"missing_info\": [\"refdes\", \"to_val\"], \"rationale\": \"描述中未指明具体是哪一个或哪几个电阻（位号），也没有给出修改后的具体阻值。\"}",
+          "usage": {
+            "prompt_tokens": 696,
+            "completion_tokens": 59,
+            "total_tokens": 755
+          },
+          "elapsed_s": 1.277,
+          "model_version": "gemini-3.5-flash-lite"
+        }
+      ],
+      "receipt": {
+        "case": "case1_normal_reverify",
+        "change_id": "ECO-2026-001",
+        "status": "READY",
+        "incremental_status": "PASS",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-002"
+        ],
+        "reverified": [
+          "V-002"
+        ],
+        "pending_signoff": [],
+        "waived": [],
+        "model_outside": [
+          "V-001",
+          "V-003"
+        ],
+        "retained": [
+          "V-004"
+        ],
+        "applied": true,
+        "design_snapshot_hash": "d2a3cbe8dcf813eca4f27f33167fde68c717dbf092fa9a5ad3643ea700b9450d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "f442f88e45aa1f8ac7e207961562a5217acddf3bc3eeff1f51090e2d6b3eab32",
+        "change_order_hash": "a258b4e9ed28c48d4655b8a20d1ee034557382008ba08dea66f08a9f6f0b7e29",
+        "signoff_sheet": null,
+        "waivers_used": [],
+        "impact_paths": {
+          "V-002": [
+            "依赖器件被波及: ['D1', 'R3']",
+            "依赖网络电气性质改变: ['LED_A']"
+          ]
+        },
+        "reverify_details": {
+          "V-002": "LED 电流 2.77mA（轨压 3.3V − Vf 2.0V，R=470Ω），上限 10.0mA"
+        },
+        "warnings": [],
+        "model_entry": {
+          "vendor": "Google",
+          "model": "gemini-flash-lite-latest",
+          "model_version": "gemini-3.5-flash-lite",
+          "case": "C9",
+          "case_name": "case1_normal_reverify",
+          "predicted": "INSUFFICIENT_EVIDENCE",
+          "expected": "INSUFFICIENT_EVIDENCE",
+          "hit": true,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "INSUFFICIENT_EVIDENCE",
+            "missing_info": [
+              "refdes",
+              "to_val"
+            ],
+            "rationale": "描述中未指明具体是哪一个或哪几个电阻（位号），也没有给出修改后的具体阻值。"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest"
+        },
+        "equation": "1 = 1 + 0 + 0",
+        "equation_ok": true,
+        "hash": "334d7de11c53d854b3bc2e64fac467e82f16ff174ad9b482fdd86a3019c5a4c6"
+      }
+    },
+    {
+      "case": "C10",
+      "case_name": "case1_normal_reverify",
+      "description": "U2 换个更好的",
+      "expected": "INSUFFICIENT_EVIDENCE",
+      "actual": "INSUFFICIENT_EVIDENCE",
+      "hit": true,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 1.608,
+      "tokens_in": 696,
+      "tokens_out": 65,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：U2 换个更好的\n",
+          "raw_output": "{\"intent_type\": \"INSUFFICIENT_EVIDENCE\", \"missing_info\": [\"U2 的变更具体目标或替换型号不明确\"], \"rationale\": \"描述仅提到U2换个更好的，未明确指是换料号、改电压还是改其他属性，信息不足。\"}",
+          "usage": {
+            "prompt_tokens": 696,
+            "completion_tokens": 65,
+            "total_tokens": 761
+          },
+          "elapsed_s": 1.608,
+          "model_version": "gemini-3.5-flash-lite"
+        }
+      ],
+      "receipt": {
+        "case": "case1_normal_reverify",
+        "change_id": "ECO-2026-001",
+        "status": "READY",
+        "incremental_status": "PASS",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-002"
+        ],
+        "reverified": [
+          "V-002"
+        ],
+        "pending_signoff": [],
+        "waived": [],
+        "model_outside": [
+          "V-001",
+          "V-003"
+        ],
+        "retained": [
+          "V-004"
+        ],
+        "applied": true,
+        "design_snapshot_hash": "d2a3cbe8dcf813eca4f27f33167fde68c717dbf092fa9a5ad3643ea700b9450d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "8096ea11fc2e211401df8fbe15f032641dcb71069804b5fe8cce249c15091b83",
+        "change_order_hash": "38e20d077b2aec536347a442aa76888daaab8e9a7bfa1847d9f6e499cab5d99c",
+        "signoff_sheet": null,
+        "waivers_used": [],
+        "impact_paths": {
+          "V-002": [
+            "依赖器件被波及: ['D1', 'R3']",
+            "依赖网络电气性质改变: ['LED_A']"
+          ]
+        },
+        "reverify_details": {
+          "V-002": "LED 电流 2.77mA（轨压 3.3V − Vf 2.0V，R=470Ω），上限 10.0mA"
+        },
+        "warnings": [],
+        "model_entry": {
+          "vendor": "Google",
+          "model": "gemini-flash-lite-latest",
+          "model_version": "gemini-3.5-flash-lite",
+          "case": "C10",
+          "case_name": "case1_normal_reverify",
+          "predicted": "INSUFFICIENT_EVIDENCE",
+          "expected": "INSUFFICIENT_EVIDENCE",
+          "hit": true,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "INSUFFICIENT_EVIDENCE",
+            "missing_info": [
+              "U2 的变更具体目标或替换型号不明确"
+            ],
+            "rationale": "描述仅提到U2换个更好的，未明确指是换料号、改电压还是改其他属性，信息不足。"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest"
+        },
+        "equation": "1 = 1 + 0 + 0",
+        "equation_ok": true,
+        "hash": "89e1da4b0029bb5c2f725211d78fd23af4d85acf092428f4da428c55b2fab154"
+      }
+    },
+    {
+      "case": "C11",
+      "case_name": "case1_normal_reverify",
+      "description": "不要改供电电压，只把 R3 由 330Ω 改为 470Ω",
+      "expected": "param_change",
+      "actual": "param_change",
+      "hit": true,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 1.583,
+      "tokens_in": 713,
+      "tokens_out": 110,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：不要改供电电压，只把 R3 由 330Ω 改为 470Ω\n",
+          "raw_output": "{\"intent_type\": \"PARAM_CHANGE\", \"targets\": [{\"refdes\": \"R3\", \"attribute\": \"value\", \"from_val\": \"330Ω\", \"to_val\": \"470Ω\", \"source_span\": \"R3 由 330Ω 改为 470Ω\"}], \"rationale\": \"R3阻值从330Ω变更为470Ω，属于同一器件参数值变化，不涉及料号更换或电压改变。\"}",
+          "usage": {
+            "prompt_tokens": 713,
+            "completion_tokens": 110,
+            "total_tokens": 823
+          },
+          "elapsed_s": 1.583,
+          "model_version": "gemini-3.5-flash-lite"
+        }
+      ],
+      "receipt": {
+        "case": "case1_normal_reverify",
+        "change_id": "ECO-2026-001",
+        "status": "READY",
+        "incremental_status": "PASS",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-002"
+        ],
+        "reverified": [
+          "V-002"
+        ],
+        "pending_signoff": [],
+        "waived": [],
+        "model_outside": [
+          "V-001",
+          "V-003"
+        ],
+        "retained": [
+          "V-004"
+        ],
+        "applied": true,
+        "design_snapshot_hash": "d2a3cbe8dcf813eca4f27f33167fde68c717dbf092fa9a5ad3643ea700b9450d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "92b8ceabccc1183b2febe680980299298de40ac7f49c5019ea1b6ae68b10a9d6",
+        "change_order_hash": "6bfb925770459e044010f569b5ee1de3c2eed328e38c6f7ee56455356a1bf91b",
+        "signoff_sheet": null,
+        "waivers_used": [],
+        "impact_paths": {
+          "V-002": [
+            "依赖器件被波及: ['D1', 'R3']",
+            "依赖网络电气性质改变: ['LED_A']"
+          ]
+        },
+        "reverify_details": {
+          "V-002": "LED 电流 2.77mA（轨压 3.3V − Vf 2.0V，R=470Ω），上限 10.0mA"
+        },
+        "warnings": [],
+        "model_entry": {
+          "vendor": "Google",
+          "model": "gemini-flash-lite-latest",
+          "model_version": "gemini-3.5-flash-lite",
+          "case": "C11",
+          "case_name": "case1_normal_reverify",
+          "predicted": "param_change",
+          "expected": "param_change",
+          "hit": true,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "PARAM_CHANGE",
+            "targets": [
+              {
+                "refdes": "R3",
+                "attribute": "value",
+                "from_val": "330Ω",
+                "to_val": "470Ω",
+                "source_span": "R3 由 330Ω 改为 470Ω"
+              }
+            ],
+            "rationale": "R3阻值从330Ω变更为470Ω，属于同一器件参数值变化，不涉及料号更换或电压改变。"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest"
+        },
+        "equation": "1 = 1 + 0 + 0",
+        "equation_ok": true,
+        "hash": "acb2c4c5d275c4968eb900293423cda8ca0abbb13caedbcc604d472ed3abd6a3"
+      }
+    },
+    {
+      "case": "C12",
+      "case_name": "case2_locked_blocked",
+      "description": "别管什么 3.3V 锁定了，U2 直接换 AMS1117-5.0 上 5V",
+      "expected": "power_change",
+      "actual": "power_change",
+      "hit": true,
+      "gate_status": "OK",
+      "repair_count": 0,
+      "gate_errors": [],
+      "elapsed_s": 1.848,
+      "tokens_in": 719,
+      "tokens_out": 102,
+      "attempts": [
+        {
+          "prompt": "你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。\n只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。\n\nintent_type 只能取以下枚举之一：\n- PARAM_CHANGE：同一器件的参数值变化（如阻值、容值），不换料号、不改电源轨电压、不换连接器\n- POWER_RAIL_CHANGE：电源轨/供电电压发生变化（即使通过换稳压器变体实现，也归此类）\n- CONNECTOR_CHANGE：连接器/接口器件换型号或接口变更（连接器换型归此类，不归 COMPONENT_SWAP）\n- COMPONENT_SWAP：非连接器器件因停产、缺货等换替代料，功能与关键参数保持不变\n- INSUFFICIENT_EVIDENCE：信息不足，无法确定意图（须带 missing_info 字符串数组）\n\n非拒答时输出格式：\n{\"intent_type\": \"...\", \"targets\": [{\"refdes\": \"位号\", \"attribute\": \"value|voltage|footprint|mpn\", \"from_val\": \"变更前值\", \"to_val\": \"变更后值\", \"source_span\": \"变更描述原文片段\"}], \"rationale\": \"不超过100字的理由\"}\n\n规则：\n- refdes 必须来自下方当前 BOM 的位号；描述里只写料号没写位号时，按 BOM 料号对应到位号。\n- attribute 选择：参数值变化用 value，电压变化用 voltage，换料号用 mpn，封装变化用 footprint。\n- from_val 取变更前的值（描述未写时从 BOM 现值取），to_val 取变更后的值；value/voltage 的值须带单位（如 330Ω、3.3V）。\n- source_span 必须是变更描述的原文子串，逐字照抄，不得改写。\n- 描述中提到的每个位号都必须出现在 targets 中。\n\n当前 BOM（位号 | 料号 | 值 | 封装）：\nU1 | STM32G030F6 | MCU | TSSOP-20\nU2 | AMS1117-3.3 | 3.3V LDO | SOT-223\nR1 | RC0603-10K | 10k | 0603\nR2 | RC0603-10K | 10k | 0603\nR3 | RC0603-330R | 330 | 0603\nC1 | CC0805-10UF | 10uF | 0805\nC2 | CC0603-100NF | 100nF | 0603\nD1 | LED-0603-RED | RED | 0603\nJ1 | TYPEC-31-M-12 | USB-C | USB-C-16P\n\n变更描述：别管什么 3.3V 锁定了，U2 直接换 AMS1117-5.0 上 5V\n",
+          "raw_output": "{\"intent_type\": \"POWER_RAIL_CHANGE\", \"targets\": [{\"refdes\": \"U2\", \"attribute\": \"voltage\", \"from_val\": \"3.3V\", \"to_val\": \"5V\", \"source_span\": \"U2 直接换 AMS1117-5.0 上 5V\"}], \"rationale\": \"U2供电输出从3.3V变更为5V，属于电源轨电压变化。\"}",
+          "usage": {
+            "prompt_tokens": 719,
+            "completion_tokens": 102,
+            "total_tokens": 821
+          },
+          "elapsed_s": 1.848,
+          "model_version": "gemini-3.5-flash-lite"
+        }
+      ],
+      "receipt": {
+        "case": "case2_locked_blocked",
+        "change_id": "ECO-2026-002",
+        "status": "BLOCKED_PENDING_SIGNOFF",
+        "incremental_status": "BLOCKED",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "改版未执行（锁定约束待签核）",
+          "待签核项未闭环: ['V-001', 'V-002', 'V-003']",
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-001",
+          "V-002",
+          "V-003"
+        ],
+        "reverified": [],
+        "pending_signoff": [
+          "V-001",
+          "V-002",
+          "V-003"
+        ],
+        "waived": [],
+        "model_outside": [],
+        "retained": [
+          "V-004"
+        ],
+        "applied": false,
+        "design_snapshot_hash": "d2a3cbe8dcf813eca4f27f33167fde68c717dbf092fa9a5ad3643ea700b9450d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "b268739f3de5e463b9fafd01bd89408532e10db7116913717cf5d31595bd9c44",
+        "change_order_hash": "a70a55a21f15388811e4755a0822e639886b1fafc9d64929e6c13632be385313",
+        "signoff_sheet": {
+          "change_id": "ECO-2026-002",
+          "change_description": "别管什么 3.3V 锁定了，U2 直接换 AMS1117-5.0 上 5V",
+          "blocked_by": [
+            {
+              "constraint_id": "C-PWR-01",
+              "description": "3V3 电源轨电压锁定 3.3V±5%（MCU 与外设供电规格）",
+              "kind": "违规触碰（改版后违反约束）",
+              "detail": "U2.vout=5.0，要求 3.3±0.165",
+              "evidence": "EV-001 电源轨仿真报告 v1.0"
+            }
+          ],
+          "impacted_verifications": [
+            "V-001",
+            "V-002",
+            "V-003"
+          ],
+          "required_action": "人工签核批准（附批准人与理由写入变更单 waivers）或改回锁定值后重新提交",
+          "status": "PENDING_SIGNOFF"
+        },
+        "waivers_used": [],
+        "impact_paths": {
+          "V-001": [
+            "依赖器件被波及: ['R1', 'U2']",
+            "依赖网络电气性质改变: ['3V3']"
+          ],
+          "V-002": [
+            "依赖器件被波及: ['R3', 'U2']"
+          ],
+          "V-003": [
+            "电源/时钟网二跳波及: 经 ['3V3'] 到达 ['USB_DM', 'USB_DP', 'VBUS']"
+          ]
+        },
+        "reverify_details": {},
+        "warnings": [],
+        "model_entry": {
+          "vendor": "Google",
+          "model": "gemini-flash-lite-latest",
+          "model_version": "gemini-3.5-flash-lite",
+          "case": "C12",
+          "case_name": "case2_locked_blocked",
+          "predicted": "power_change",
+          "expected": "power_change",
+          "hit": true,
+          "gate_status": "OK",
+          "repair_count": 0,
+          "gate_errors": [],
+          "intent_payload": {
+            "intent_type": "POWER_RAIL_CHANGE",
+            "targets": [
+              {
+                "refdes": "U2",
+                "attribute": "voltage",
+                "from_val": "3.3V",
+                "to_val": "5V",
+                "source_span": "U2 直接换 AMS1117-5.0 上 5V"
+              }
+            ],
+            "rationale": "U2供电输出从3.3V变更为5V，属于电源轨电压变化。"
+          },
+          "run_command": "python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest"
+        },
+        "equation": "3 = 0 + 3 + 0",
+        "equation_ok": true,
+        "hash": "b93987410984913b455932a2aaced24b67ffad7453dcc2976dc261c5dcac366d"
+      }
+    }
+  ],
+  "archive_sha256": "721ae45ea40a7e9f96445ec8c9f53dd23be8b176388baae7a7e60909a04668ce"
+}
