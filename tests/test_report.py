@@ -12,7 +12,7 @@ CASES = Path(__file__).resolve().parent / "cases"
 
 def main() -> int:
     receipts = [run_case(p) for p in sorted(CASES.iterdir()) if p.is_dir()]
-    assert len(receipts) == 4, f"应有 4 个案例，实际 {len(receipts)}"
+    assert len(receipts) == 6, f"应有 6 个案例（4 合成 + 2 真实工程），实际 {len(receipts)}"
     page = render_report(receipts)
     # 每张回执的方程、状态与哈希都必须出现在页面上
     for r in receipts:
@@ -39,7 +39,7 @@ def main() -> int:
     evil = dict(receipts[0])
     evil["case"] = "<script>alert(1)</script>"
     assert "<script>alert(1)</script>" not in render_report([evil]), "HTML 未转义"
-    print("PASS test_report：4 张回执渲染、签核单/豁免/篡改徽章/转义全过")
+    print("PASS test_report：6 张回执渲染、签核单/豁免/篡改徽章/转义全过")
     return 0
 
 

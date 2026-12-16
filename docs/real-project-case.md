@@ -1,0 +1,82 @@
+# 真实大工程拦截案例：嘉立创官方 rev3-4layer（2026-12-16）
+
+P0-1 里程碑：真实工程建图 + 1 条触锁拦截 + 1 条合规增量复验，
+作 12 月分享片实机演示母板。真实运行、真实回执，不造假。
+
+## 工程来源与量级
+
+- 来源（公开、零成本）：嘉立创官方仓
+  https://github.com/easyeda/using-easyeda-cli-to-design-pcb-with-ai
+  `board/rev3-4layer/`（提示符徽章 Prompt Badge，四层板，
+  32×8 LED 点阵 + CH32V203C8T6 主控 + HT16K33A×2 + LSM6DS3TR-C IMU
+  + USB-C 供电/通信，96.5×49.5mm）。
+- 获取方式：只读解析 `pcb/PCB1.epcb2` 的 PCB 文档段
+  （COMPONENT/ATTR/PAD_NET 记录）提取位号、型号、焊盘-网络连接；
+  不写回、不修改工程文件（官方警告勿直接读写 .eprj3 做双向同步，
+  本案例为只读离线解析副本；CLI 直驱路线仍待 Mac 冒烟）。
+- 构建脚本：`tools/build_real_case.py`（可复现：传入 PCB1.epcb2 路径
+  重新生成两案例的 design.json/change.json）。
+- 量级：**295 个器件**（官方口径 294 + U6 嘉立创二维码；
+  LED×256、C×17、R×9、U×6、SW×3、J×2、Y×1、F×1）、
+  **74 个命名网络**、719 条焊盘-网络连接。
+- 约束账本 5 条、验证账本 12 项：**我方 2026-12-16 依据器件型号与
+  网络连接所做标注，非官方结论**；参数由型号编码解码
+  （5101=5.1kΩ、4701=4.7kΩ、1002=10kΩ、0402CG200J=20pF、
+  ME6211C33=3.3V）；成本未定价（cost=0，不做 BOM 成本判定）。
+
+## 用例 1：触锁拦截（case5_real_rev3_locked）
+
+变更单 ECO-REAL-001：AI 建议统一供电电压，稳压器 U4 由
+ME6211C33（3.3V）换成 5.0V 变体 ME6211C50，声明影响网络 3V3/5V。
+
+实跑结果（`python3 -m eco_sentinel.cli run-case tests/cases/case5_real_rev3_locked`）：
+
+- 状态 `BLOCKED_PENDING_SIGNOFF`，改版未执行（applied=false），
+  投板闸门 HOLD。
+- 签核单拦截约束 `C-PWR-3V3`（3V3 电源轨锁定 3.3V±5%）：
+  「U4.voltage_v=5.0，要求 3.3±0.165」。
+- 影响项 9/12：V-PWR-3V3、V-PWR-5V、V-I2C1、V-I2C2、V-LED-L、
+  V-LED-R、V-IMU、V-MCU、V-BOOT 全部进待签核；
+  回执方程 `9 = 0 + 9 + 0`。
+- 未波及沿用原结论 3 项：V-KEY、V-OSC、V-USB-CC；模型外未覆盖 0 项。
+- 回执哈希 `f0e8429e57cdb4d6910618e022e69c5568249056ce815da3c2cd45cfacffad5f`，
+  设计快照哈希 `3f99d1dd042e16f698f714eaa0016dc111d8425f4e9de51a84953b2aab0cd83f`。
+
+## 用例 2：合规增量复验（case6_real_rev3_reverify）
+
+变更单 ECO-REAL-002：I2C1 上拉电阻 R3 阻值 4.7kΩ → 2.2kΩ，
+改善 SDA1 上升沿，声明影响网络 SDA1。
+
+实跑结果：
+
+- 状态 `READY`，增量状态 PASS，改版已执行；投板闸门仍 HOLD
+  （未接全量 DRC/DFM，增量通过 ≠ 可直接投板）。
+- 影响项 5/12，全部增量复验通过：V-I2C1（R3=2200Ω ∈ [1k,10k]）、
+  V-PWR-5V、V-LED-L、V-IMU、V-MCU（后四项因 SDA1 波及 U1/U2
+  被保守计入，复验确认不变）；回执方程 `5 = 5 + 0 + 0`。
+- 其余 7 项标「模型外·未覆盖」（V-BOOT、V-I2C2、V-KEY、V-LED-R、
+  V-OSC、V-PWR-3V3、V-USB-CC）：传播边界外可达但二阶邻域未覆盖，
+  不计为未受影响——模型没算到不等于确认安全。
+- 回执哈希 `4a3990dd7d513818aa948e48e287a6086774f4399e5484a5f0f8552d987415ac`。
+
+## 未覆盖 / 漏报清单（公开）
+
+- 约束与验证账本为我方标注（12 项），不是官方验证结论；
+  真实工程召回率未测（无独立人工真值集，门槛 85% 待后续标注集）。
+- 未覆盖：DRC/DFM 几何规则、热/EMC/信号完整性、LED 电流与亮度、
+  USB 枚举与台架现象、BOM 成本（未定价）、封装 3D/机械干涉。
+- 影响传播为二阶邻域（变更器件 + 声明网络上的器件）；
+  电源轨等高扇出网络无专用传播特判，靠变更单声明 affects_nets，
+  声明不全会漏报——用例 2 的 7 项「模型外·未覆盖」即此保守标记。
+- 未连接焊盘（空网络，如 U1 未用引脚）不入图；U6 二维码无焊盘网络。
+
+## 视频 facts 数据（供 facts.md 引用，每句上屏文字出处即本文件）
+
+- 工程：嘉立创官方 rev3-4layer 提示符徽章，四层板，295 器件、74 网络。
+- 触锁拦截：U4 换 5V 变体被 C-PWR-3V3 锁门，9/12 验证项待签核，
+  方程 9 = 0 + 9 + 0，改版未执行。
+- 合规复验：R3 上拉 4.7k→2.2k，5/12 项增量复验全过，
+  方程 5 = 5 + 0 + 0，7 项模型外未覆盖如实标注，投板闸门 HOLD。
+- 复现命令：`bash reproduce.sh`（6/6 案例通过，含本两案例）；
+  单跑：`python3 -m eco_sentinel.cli run-case tests/cases/case5_real_rev3_locked`
+  与 `.../case6_real_rev3_reverify`；可视化回执 `report.html` 含两张真实回执。

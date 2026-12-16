@@ -1,0 +1,17 @@
+{
+ "id": "ECO-REAL-002",
+ "description": "I2C1 上拉电阻 R3 阻值由 4.7kΩ 调整为 2.2kΩ，改善 SDA1 上升沿",
+ "changes": [
+  {
+   "type": "param_change",
+   "ref": "R3",
+   "field": "resistance_ohm",
+   "old": 4700,
+   "new": 2200,
+   "affects_nets": [
+    "SDA1"
+   ]
+  }
+ ],
+ "waivers": []
+}

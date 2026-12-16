@@ -1,0 +1,19 @@
+{
+ "id": "ECO-REAL-001",
+ "description": "AI 建议统一供电电压：稳压器 U4 由 ME6211C33（3.3V）换成 5.0V 变体 ME6211C50",
+ "changes": [
+  {
+   "type": "part_replace",
+   "ref": "U4",
+   "new_part": "ME6211C50M5G-N",
+   "new_params": {
+    "voltage_v": 5.0
+   },
+   "affects_nets": [
+    "3V3",
+    "5V"
+   ]
+  }
+ ],
+ "waivers": []
+}
