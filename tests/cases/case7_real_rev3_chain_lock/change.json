@@ -1,0 +1,15 @@
+{
+ "id": "ECO-REAL-003",
+ "description": "AI 降本建议：C10 去耦电容容值由 100nF 改为 10nF，同封装、同位置，AI 自评不影响功能",
+ "changes": [
+  {
+   "type": "param_change",
+   "ref": "C10",
+   "field": "capacitance_nf",
+   "old": 100,
+   "new": 10,
+   "affects_nets": []
+  }
+ ],
+ "waivers": []
+}

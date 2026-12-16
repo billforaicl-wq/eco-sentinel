@@ -1,0 +1,33 @@
+{
+ "status": "BLOCKED_PENDING_SIGNOFF",
+ "applied": false,
+ "equation": "9 = 0 + 9 + 0",
+ "impacted": [
+  "V-BOOT",
+  "V-I2C1",
+  "V-I2C2",
+  "V-IMU",
+  "V-KEY",
+  "V-MCU",
+  "V-OSC",
+  "V-PWR-3V3",
+  "V-PWR-5V"
+ ],
+ "reverified": [],
+ "pending_signoff": [
+  "V-BOOT",
+  "V-I2C1",
+  "V-I2C2",
+  "V-IMU",
+  "V-KEY",
+  "V-MCU",
+  "V-OSC",
+  "V-PWR-3V3",
+  "V-PWR-5V"
+ ],
+ "waived": [],
+ "signoff_blocked_by": [
+  "C-PWR-3V3"
+ ],
+ "expected_category": "param_change"
+}
