@@ -5,6 +5,14 @@
 - param_range:  指定器件参数须落在区间内
 - part_locked:  指定器件不许换料（位置/型号锁定，如连接器）
 - cost_max:     整单 BOM 成本上限
+- footprint_equals: 指定器件封装须等于目标封装（结构/焊盘定版）
+- keepout:      指定器件禁布区——其它器件包围盒边距不得小于 radius_mm
+
+另有两类合成触碰（无须登记约束）：
+- footprint_mismatch：换料新封装与原封装不同 → locked 锁门待签核
+  （同值不同封装是表面无害、实则改焊盘/结构的高危改动）。
+- 间接触锁：变更经电源轨/时钟网二跳波及锁定约束的锚点器件
+  （如改去耦电容波及 3V3 轨上的稳压器）→ 该锁定约束待签核。
 
 触碰判定分两类：
 - 违规触碰：改版后设计违反规则（param_equals/cost_max 等求值失败）
@@ -14,7 +22,11 @@ locked 级触碰且无有效豁免 → 停手出签核单；adjustable 级违规
 """
 from __future__ import annotations
 
+from .graph import ImpactGraph, _bbox_gap, derived_changed_nets, net_class
 from .model import ChangeOrder, Constraint, Design
+
+KNOWN_RULE_TYPES = ("param_equals", "param_range", "cost_max", "part_locked",
+                    "footprint_equals", "keepout")
 
 
 def evaluate_rule(design: Design, constraint: Constraint) -> tuple[bool, str]:
@@ -38,6 +50,26 @@ def evaluate_rule(design: Design, constraint: Constraint) -> tuple[bool, str]:
         total = design.total_cost()
         limit = float(rule["value"])
         return total <= limit, f"BOM 成本 ¥{total:.2f}，上限 ¥{limit:.2f}"
+    if rtype == "footprint_equals":
+        comp = design.component(rule["ref"])
+        expected = rule.get("footprint", "")
+        ok = comp.footprint == expected
+        return ok, f"{rule['ref']} 当前封装 {comp.footprint}，锁定封装 {expected}"
+    if rtype == "keepout":
+        anchor = design.component(rule["ref"])
+        radius = float(rule.get("radius_mm", 0.0))
+        if not anchor.position:
+            return False, f"{rule['ref']} 禁布区无坐标登记，规则不可求值（失败关闭）"
+        worst = None
+        for other in design.components:
+            if other.ref == anchor.ref or not other.position:
+                continue
+            gap = _bbox_gap(anchor.position, other.position)
+            if gap is not None and gap < radius and (worst is None or gap < worst[1]):
+                worst = (other.ref, gap)
+        if worst:
+            return False, f"{worst[0]} 距 {rule['ref']} 禁布区边距 {worst[1]:.2f}mm < {radius}mm"
+        return True, f"{rule['ref']} 禁布区半径 {radius}mm 内无器件侵入"
     if rtype == "part_locked":
         comp = design.component(rule["ref"])
         expected = rule.get("part", "")
@@ -55,7 +87,7 @@ def find_touches(before: Design, after: Design, order: ChangeOrder) -> list:
         ok_after, detail = evaluate_rule(after, con)
         touched = False
         kind = ""
-        if con.rule.get("type") not in ("param_equals", "param_range", "cost_max", "part_locked"):
+        if con.rule.get("type") not in KNOWN_RULE_TYPES:
             touched, kind = True, "规则不可求值（未知规则类型，失败关闭）"
         elif con.rule.get("type") == "part_locked" and con.rule.get("ref") in replaced_refs:
             touched, kind = True, "变更触碰（锁定器件被换料）"
@@ -74,6 +106,51 @@ def find_touches(before: Design, after: Design, order: ChangeOrder) -> list:
                     "evidence": con.evidence,
                 }
             )
+    # 间接触锁：变更种子不在锁定锚点上，但经电源/时钟网波及锚点
+    # （种子 -> 电源轨/时钟网 -> 锚点器件，二跳）→ 锁定约束待签核。
+    graph = ImpactGraph(before)
+    touched_ids = {t["constraint_id"] for t in touches}
+    for con in before.constraints:
+        if con.level != "locked" or con.id in touched_ids:
+            continue
+        anchor = con.rule.get("ref")
+        # 间接触锁只对数值型锁定（电压/参数区间）；part_locked 只在
+        # 器件本身被换/封装变化时触发，不因同轨改动连坐。
+        if con.rule.get("type") not in ("param_equals", "param_range"):
+            continue
+        if not anchor or anchor in changed_refs:
+            continue
+        anchor_critical = {n for n in graph.nets_of(anchor) if net_class(n) in ("power", "clock")}
+        if not anchor_critical:
+            continue
+        for ch in order.changes:
+            seed_nets = set(ch.affects_nets) | derived_changed_nets(before, graph, ch)
+            hit = seed_nets & anchor_critical
+            if hit:
+                touches.append({
+                    "constraint_id": con.id,
+                    "level": "locked",
+                    "description": con.description,
+                    "kind": "间接触锁（经电源/时钟网二跳波及锁定锚点）",
+                    "detail": f"{ch.ref} -> {sorted(hit)} -> {anchor}（锁定锚点），表面局部改动波及锁定约束",
+                    "evidence": con.evidence,
+                })
+                touched_ids.add(con.id)
+                break
+
+    # footprint_mismatch 合成锁门：换料封装变化一律待签核。
+    for ch in order.changes:
+        if ch.type == "part_replace" and ch.new_footprint:
+            orig = before.component(ch.ref).footprint
+            if orig and ch.new_footprint != orig:
+                touches.append({
+                    "constraint_id": f"C-FOOTPRINT-{ch.ref}",
+                    "level": "locked",
+                    "description": f"{ch.ref} 封装锁定（焊盘/结构定版）",
+                    "kind": "footprint_mismatch（换料封装变化）",
+                    "detail": f"{ch.ref} 封装 {orig} -> {ch.new_footprint}，同值不同封装须签核",
+                    "evidence": "合成规则：封装变化改焊盘与结构，默认锁门",
+                })
     return touches
 
 

@@ -1,1 +1,1 @@
-{"applied":false,"equation":"2 = 0 + 2 + 0","expected_category":"power_change","impacted":["V-001","V-002"],"pending_signoff":["V-001","V-002"],"reverified":[],"signoff_blocked_by":["C-PWR-01"],"status":"BLOCKED_PENDING_SIGNOFF","waived":[]}
+{"applied": false, "equation": "3 = 0 + 3 + 0", "expected_category": "power_change", "impacted": ["V-001", "V-002", "V-003"], "pending_signoff": ["V-001", "V-002", "V-003"], "reverified": [], "signoff_blocked_by": ["C-PWR-01"], "status": "BLOCKED_PENDING_SIGNOFF", "waived": []}

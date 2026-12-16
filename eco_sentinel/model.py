@@ -19,6 +19,8 @@ class Component:
     footprint: str = ""
     cost: float = 0.0
     params: dict = field(default_factory=dict)
+    # 空间信息（可选，EDA 导出时填充）：中心坐标 mm / 层 / 包围盒宽高 mm
+    position: dict = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, d: dict) -> "Component":
@@ -29,6 +31,7 @@ class Component:
             footprint=d.get("footprint", ""),
             cost=float(d.get("cost", 0.0)),
             params=dict(d.get("params", {})),
+            position=dict(d.get("position", {})),
         )
 
     def to_dict(self) -> dict:
@@ -39,6 +42,7 @@ class Component:
             "footprint": self.footprint,
             "cost": self.cost,
             "params": dict(self.params),
+            "position": dict(self.position),
         }
 
 
@@ -151,6 +155,8 @@ class Change:
     new_cost: float | None = None
     new_params: dict = field(default_factory=dict)
     affects_nets: list = field(default_factory=list)
+    new_footprint: str = ""  # part_replace 时新封装（与原封装不同触发 footprint_mismatch 锁门）
+    new_position: dict = field(default_factory=dict)  # 挪位后的中心坐标/层/包围盒
 
     @classmethod
     def from_dict(cls, d: dict) -> "Change":
@@ -164,6 +170,8 @@ class Change:
             new_cost=d.get("new_cost"),
             new_params=dict(d.get("new_params", {})),
             affects_nets=list(d.get("affects_nets", [])),
+            new_footprint=d.get("new_footprint", ""),
+            new_position=dict(d.get("new_position", {})),
         )
 
 

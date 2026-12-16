@@ -216,3 +216,88 @@ class TestFailClosed(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTieringSpatialFootprint(unittest.TestCase):
+    """2026-12-16 复盘 P0：电源/时钟分级特判 + 空间邻近边 + 封装锁门。"""
+
+    def setUp(self):
+        self.design = load_design(CASE1 / "design.json")
+
+    def test_net_class(self):
+        from eco_sentinel.graph import net_class
+        self.assertEqual(net_class("3V3"), "power")
+        self.assertEqual(net_class("VBUS"), "power")
+        self.assertEqual(net_class("OSC_IN"), "clock")
+        self.assertEqual(net_class("SDA1"), "signal")
+        self.assertEqual(net_class("GND"), "ground")
+
+    def test_affects_nets_only_expand(self):
+        """AI 少报影响面：声明 LED_A 也挡不住图谱推导的波及。"""
+        order = ChangeOrder.from_dict({"id": "T-1", "description": "换稳压器",
+            "changes": [{"type": "part_replace", "ref": "U2", "new_part": "AMS1117-5.0",
+                         "new_params": {"vout": 5.0}, "affects_nets": ["LED_A"]}]})
+        impact = compute_impact(self.design, order)
+        self.assertIn("3V3", impact["changed_nets"])
+        self.assertIn("V-001", impact["impacted_verifications"])
+
+    def test_power_tier2_reaches_downstream(self):
+        """轨压真变：二跳波及 MCU 接口结论；等效替代不连坐。"""
+        order = ChangeOrder.from_dict({"id": "T-2", "description": "改 5V",
+            "changes": [{"type": "part_replace", "ref": "U2", "new_part": "AMS1117-5.0",
+                         "new_params": {"vout": 5.0}, "affects_nets": ["3V3"]}]})
+        self.assertIn("V-003", compute_impact(self.design, order)["impacted_verifications"])
+        order2 = ChangeOrder.from_dict({"id": "T-3", "description": "等效替代",
+            "changes": [{"type": "part_replace", "ref": "U2", "new_part": "TLV1117-3.3",
+                         "new_params": {"vout": 3.3, "pin_compatible": True},
+                         "affects_nets": ["3V3"]}]})
+        self.assertNotIn("V-003", compute_impact(self.design, order2)["impacted_verifications"])
+
+    def test_pullup_resistor_does_not_touch_rail(self):
+        """上拉电阻改阻值不算改电源轨，防误报爆炸。"""
+        order = ChangeOrder.from_dict({"id": "T-4", "description": "R3 改阻值",
+            "changes": [{"type": "param_change", "ref": "R3", "field": "resistance_ohm",
+                         "old": 330, "new": 470, "affects_nets": ["LED_A"]}]})
+        impact = compute_impact(self.design, order)
+        self.assertNotIn("3V3", impact["changed_nets"])
+        self.assertEqual(impact["impacted_verifications"], ["V-002"])
+
+    def test_spatial_neighbor_edge(self):
+        design = copy.deepcopy(self.design)
+        design.component("R3").position = {"x_mm": 10, "y_mm": 10, "layer": "top", "w_mm": 1, "h_mm": 0.5}
+        design.component("J1").position = {"x_mm": 11.5, "y_mm": 10, "layer": "top", "w_mm": 9, "h_mm": 7}
+        design.component("U2").position = {"x_mm": 40, "y_mm": 40, "layer": "top", "w_mm": 6, "h_mm": 3}
+        order = ChangeOrder.from_dict({"id": "T-5", "description": "R3 挪位",
+            "changes": [{"type": "param_change", "ref": "R3", "field": "resistance_ohm",
+                         "old": 330, "new": 470, "affects_nets": ["LED_A"],
+                         "new_position": {"x_mm": 10.5, "y_mm": 10, "layer": "top", "w_mm": 1, "h_mm": 0.5}}]})
+        impact = compute_impact(design, order)
+        self.assertIn("J1", impact["spatial_neighbors"])
+        self.assertIn("V-003", impact["impacted_verifications"])
+
+    def test_footprint_mismatch_locks(self):
+        order = ChangeOrder.from_dict({"id": "T-6", "description": "U2 同值换封装",
+            "changes": [{"type": "part_replace", "ref": "U2", "new_part": "AMS1117-3.3",
+                         "new_params": {"vout": 3.3}, "new_footprint": "SOT-89",
+                         "affects_nets": ["3V3"]}]})
+        r = Sentinel().process(self.design, order, case="t6")
+        self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF")
+        self.assertFalse(r.applied)
+        blocked = [b["constraint_id"] for b in r.signoff_sheet["blocked_by"]]
+        self.assertIn("C-FOOTPRINT-U2", blocked)
+
+    def test_keepout_violation_locks(self):
+        design = copy.deepcopy(self.design)
+        design.component("J1").position = {"x_mm": 0, "y_mm": 0, "layer": "top", "w_mm": 9, "h_mm": 7}
+        design.component("R3").position = {"x_mm": 20, "y_mm": 0, "layer": "top", "w_mm": 1, "h_mm": 0.5}
+        from eco_sentinel.model import Constraint
+        design.constraints.append(Constraint(
+            id="C-KEEPOUT-J1", description="J1 连接器禁布区", level="locked",
+            rule={"type": "keepout", "ref": "J1", "radius_mm": 3.0}, evidence="结构定版"))
+        order = ChangeOrder.from_dict({"id": "T-7", "description": "R3 挪到连接器旁",
+            "changes": [{"type": "param_change", "ref": "R3", "field": "resistance_ohm",
+                         "old": 330, "new": 330, "affects_nets": ["LED_A"],
+                         "new_position": {"x_mm": 6, "y_mm": 0, "layer": "top", "w_mm": 1, "h_mm": 0.5}}]})
+        r = Sentinel().process(design, order, case="t7")
+        self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF")
+        self.assertFalse(r.applied)

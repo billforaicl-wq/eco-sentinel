@@ -7,8 +7,9 @@
 3. 受影响验证项 = 依赖登记与受影响器件或受影响网络相交的验证项。
 4. 全局网络（地网络集合 GLOBAL_NETS）不做通配扩散——否则任何变更
    都会波及全板，影响清单失去意义；但变更声明触及地拓扑（affects_nets
-   含全局网络）时，依赖地网络的验证项计入受影响。电源轨等高扇出
-   网络的专用传播规则在计划中，当前未实现特判。
+   含全局网络）时，依赖地网络的验证项计入受影响。电源轨/时钟网已实现分级特判（net_class + 二跳波及面 tier2_nets）；
+   affects_nets 只能扩大不能缩小；同层空间邻近（包围盒边距
+   ≤2mm）建空间边计入波及。
 5. BOM 成本类验证项（scope=bom）仅当整单成本实际变化时才算受影响。
 6. 传播边界外：二阶邻域之外、全图可达范围内的验证项标为
    「模型外·未覆盖」单列回执，不计为「未受影响」——模型没算到
@@ -18,9 +19,85 @@
 """
 from __future__ import annotations
 
+import math
+import re
+
 from .model import ChangeOrder, Design
 
 GLOBAL_NETS = {"GND", "AGND", "DGND", "PGND"}
+
+# 网络分级特判（2026-12-16 复盘 P0）：电源轨/时钟网是隐式耦合通道，
+# 改动波及它们时按高权重传播（全网器件 + 经其器件的二跳网络），
+# 防「只改一颗去耦/负载电容」式漏报；普通信号网维持二阶邻域，
+# 防单改一颗滤波电容引发全板误报爆炸。
+_POWER_RE = re.compile(
+    r"^(VBUS|VIN|VOUT|VCC|VDD|VEE|PWR|AVDD|DVDD|VCORE|VSYS|BAT|"
+    r"\+?\d+V\d*|\d+V\d+)([_\-].*)?$",
+    re.IGNORECASE,
+)
+_CLOCK_RE = re.compile(r"(CLK|OSC|XTAL|MCLK|HSE|LSE)", re.IGNORECASE)
+
+SPATIAL_THRESHOLD_MM = 2.0  # 同层包围盒边距 ≤ 此值建空间邻近边
+
+
+def net_class(name: str) -> str:
+    """网络分级：ground / power / clock / signal。"""
+    if name in GLOBAL_NETS:
+        return "ground"
+    if _POWER_RE.match(name or ""):
+        return "power"
+    if _CLOCK_RE.search(name or ""):
+        return "clock"
+    return "signal"
+
+
+def _bbox_gap(a: dict, b: dict) -> float | None:
+    """两器件包围盒边距（mm）；坐标/层缺失或不同层返回 None。"""
+    try:
+        if a.get("layer", "top") != b.get("layer", "top"):
+            return None
+        dx = abs(float(a["x_mm"]) - float(b["x_mm"])) - (
+            float(a.get("w_mm", 0)) + float(b.get("w_mm", 0))
+        ) / 2.0
+        dy = abs(float(a["y_mm"]) - float(b["y_mm"])) - (
+            float(a.get("h_mm", 0)) + float(b.get("h_mm", 0))
+        ) / 2.0
+    except (KeyError, TypeError, ValueError):
+        return None
+    return math.hypot(max(dx, 0.0), max(dy, 0.0))
+
+
+def derived_changed_nets(design: Design, graph: "ImpactGraph", ch) -> set:
+    """图谱推导的受影响网络（affects_nets 只能在此基础上扩大）。
+
+    信号网默认计入；电源/时钟网只在改动确实改变其电气性质时计入：
+    换源器件（稳压器/供电参数）、改并联在轨上的去耦/负载电容
+    （器件只接电源/时钟+地）、改电压/频率/容值类参数且器件挂在
+    电源/时钟网上。普通上拉电阻改阻值不算改电源轨，防误报爆炸。
+    """
+    seed_nets = {n for n in graph.nets_of(ch.ref) if n not in GLOBAL_NETS}
+    critical = {n for n in seed_nets if net_class(n) in ("power", "clock")}
+    derived = {n for n in seed_nets if n not in critical}
+    if not critical:
+        return derived
+    comp = next((c for c in design.components if c.ref == ch.ref), None)
+    params = comp.params if comp else {}
+    shunt = seed_nets <= critical and (
+        ch.ref.startswith("C") or any(k.startswith("capacitance") for k in params)
+    )  # 只接电源/时钟+地的电容：去耦/负载电容类
+    source = any(k in params for k in ("voltage_v", "vout", "supply_v")) or any(
+        k in ch.new_params for k in ("voltage_v", "vout", "supply_v")
+    )
+    critical_param = ch.param in (
+        "voltage_v", "vout", "supply_v", "frequency_hz", "capacitance_pf", "capacitance_nf",
+    )
+    if shunt or critical_param:
+        derived |= critical
+    elif source:
+        # 源器件换型改的是输出轨；输入轨（VBUS/VIN）电压不变，
+        # 不因 LDO 换型把 USB 枚举等输入侧结论卷入（声明了才算）。
+        derived |= {n for n in critical if n.upper() not in ("VBUS", "VIN")}
+    return derived
 
 
 class ImpactGraph:
@@ -46,16 +123,68 @@ def compute_impact(design: Design, order: ChangeOrder) -> dict:
     graph = ImpactGraph(design)
     changed_refs = [c.ref for c in order.changes]
 
+    # affects_nets 只能扩大不能缩小（Claude 复盘）：声明网络与种子器件
+    # 所在网络取并集，AI 少报影响面挡不住图谱证据。
     changed_nets: set = set()
     for ch in order.changes:
-        if ch.affects_nets:
-            changed_nets.update(ch.affects_nets)
-        else:
-            changed_nets.update(n for n in graph.nets_of(ch.ref) if n not in GLOBAL_NETS)
+        changed_nets.update(ch.affects_nets)
+        changed_nets.update(derived_changed_nets(design, graph, ch))
 
     impacted_components: set = set(changed_refs)
     for net in changed_nets:
         impacted_components.update(graph.comps_on(net))
+
+    # 电源/时钟特判二跳：波及电源轨/时钟网时，经该网器件到达的其它
+    # 网络（非地）计入二跳波及面——轨压/时钟一动，下游结论全失效。
+    # 二跳只在电源/时钟的电气量真变（或未知）时触发：等效替代料
+    # 电压不变不连坐下游接口结论，改轨压/去耦容值则下游全失效。
+    comp_by_ref0 = {c.ref: c for c in design.components}
+    value_changed_nets: set = set()
+    for ch in order.changes:
+        comp = comp_by_ref0.get(ch.ref)
+        old_params = comp.params if comp else {}
+        changed_keys = []
+        if ch.type == "param_change" and ch.param and old_params.get(ch.param) != ch.new:
+            changed_keys.append(ch.param)
+        for k, v in ch.new_params.items():
+            if old_params.get(k) != v:
+                changed_keys.append(k)
+        critical_keys = {"voltage_v", "vout", "supply_v", "frequency_hz",
+                         "capacitance_pf", "capacitance_nf"}
+        if set(changed_keys) & critical_keys or ch.type == "part_replace" and not ch.new_params:
+            value_changed_nets.update(derived_changed_nets(design, graph, ch))
+            value_changed_nets.update(ch.affects_nets)
+    tier2_nets: set = set()
+    for net in changed_nets & value_changed_nets:
+        if net_class(net) in ("power", "clock"):
+            for ref in graph.comps_on(net):
+                tier2_nets.update(
+                    n for n in graph.nets_of(ref) if n not in GLOBAL_NETS and n not in changed_nets
+                )
+    tier2_components: set = set()
+    for net in tier2_nets:
+        tier2_components.update(graph.comps_on(net))
+
+    # 空间邻近边：变更器件（挪位后位置优先）与同层器件包围盒边距
+    # ≤ 阈值即建边，防挪元件撞定位孔/连接器/禁布区类物理干涉漏报。
+    spatial_neighbors: dict = {}
+    comp_by_ref = {c.ref: c for c in design.components}
+    for ch in order.changes:
+        seed = comp_by_ref.get(ch.ref)
+        if seed is None:
+            continue
+        seed_pos = ch.new_position or seed.position
+        if not seed_pos:
+            continue
+        for other in design.components:
+            if other.ref == ch.ref or not other.position:
+                continue
+            gap = _bbox_gap(seed_pos, other.position)
+            if gap is not None and gap <= SPATIAL_THRESHOLD_MM:
+                spatial_neighbors.setdefault(other.ref, []).append(
+                    f"{ch.ref} 空间邻近（同层包围盒边距 {gap:.2f}mm ≤ {SPATIAL_THRESHOLD_MM}mm）"
+                )
+    impacted_components.update(spatial_neighbors)
 
     # 成本是否实际变化（决定 BOM 类验证项是否受影响）
     new_cost = design.total_cost()
@@ -81,6 +210,18 @@ def compute_impact(design: Design, order: ChangeOrder) -> dict:
             reasons.append(f"依赖网络电气性质改变: {sorted(hit_nets)}")
         if declared_globals and (v.dep_nets & GLOBAL_NETS):
             reasons.append(f"变更触及地拓扑 {sorted(declared_globals)}，地网络依赖项计入")
+        hit_tier2 = v.dep_nets & tier2_nets
+        if hit_tier2 and not hit_comps:
+            reasons.append(
+                f"电源/时钟网二跳波及: 经 {sorted(n for n in changed_nets & value_changed_nets if net_class(n) in ('power', 'clock'))} "
+                f"到达 {sorted(hit_tier2)}"
+            )
+        hit_spatial = v.dep_components & set(spatial_neighbors)
+        if hit_spatial:
+            reasons.append(
+                "空间邻近波及: "
+                + "; ".join(f"{r}（{spatial_neighbors[r][0]}）" for r in sorted(hit_spatial))
+            )
         if v.depends_on.get("scope") == "bom" and cost_changed:
             reasons.append(f"BOM 整单成本变化: {design.total_cost():.2f} -> {new_cost:.2f}")
         if reasons:
@@ -115,6 +256,9 @@ def compute_impact(design: Design, order: ChangeOrder) -> dict:
     return {
         "changed_refs": changed_refs,
         "changed_nets": sorted(changed_nets),
+        "net_classes": {n: net_class(n) for n in sorted(changed_nets)},
+        "tier2_nets": sorted(tier2_nets),
+        "spatial_neighbors": {k: v for k, v in sorted(spatial_neighbors.items())},
         "impacted_components": sorted(impacted_components),
         "impacted_verifications": impacted_verifications,
         "beyond_boundary_verifications": beyond_boundary,

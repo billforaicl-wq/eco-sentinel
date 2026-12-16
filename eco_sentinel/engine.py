@@ -32,8 +32,16 @@ def apply_changes(design: Design, order: ChangeOrder) -> Design:
             if ch.new_cost is not None:
                 comp.cost = float(ch.new_cost)
             comp.params.update(ch.new_params)
+            if ch.new_footprint:
+                comp.footprint = ch.new_footprint
+            if ch.new_position:
+                comp.position = dict(ch.new_position)
         elif ch.type == "net_change":
             comp.params.update(ch.new_params)
+            if ch.new_position:
+                comp.position = dict(ch.new_position)
+        if ch.type == "param_change" and ch.new_position:
+            comp.position = dict(ch.new_position)
     return after
 
 
