@@ -9,8 +9,9 @@ echo "== 2/4 模型输出门与可视化回执单元测试 =="
 python3 -m unittest tests.test_engine
 python3 tests/test_schema_gate.py
 python3 tests/test_report.py
-echo "== 3/4 扰动召回基准（召回门 ≥85%） =="
+echo "== 3/4 扰动召回基准（召回门 ≥85%）+ 人工标注黄金集 =="
 python3 tests/perturbation_bench.py
+python3 tests/golden_set.py
 echo "== 4/4 生成可视化回执报告 =="
 python3 -m eco_sentinel.cli report --out report.html
 echo "完成：用浏览器打开 report.html 即可逐项核对回执方程与复验读数。"

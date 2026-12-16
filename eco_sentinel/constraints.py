@@ -121,6 +121,15 @@ def find_touches(before: Design, after: Design, order: ChangeOrder) -> list:
         if not anchor or anchor in changed_refs:
             continue
         anchor_critical = {n for n in graph.nets_of(anchor) if net_class(n) in ("power", "clock")}
+        # 锚点只认锁定轨本身：规则带 net 字段优先；否则按锁定电压值
+        # 匹配网名（如 3.3V -> 3V3），避免 5V 输入侧改动连坐 3V3 锁。
+        if con.rule.get("net"):
+            anchor_critical &= {con.rule["net"]}
+        elif con.rule.get("type") == "param_equals" and isinstance(con.rule.get("value"), (int, float)):
+            token = f"{con.rule['value']:g}".replace(".", "V")
+            matched = {n for n in anchor_critical if token.upper() in n.upper()}
+            if matched:
+                anchor_critical = matched
         if not anchor_critical:
             continue
         for ch in order.changes:
