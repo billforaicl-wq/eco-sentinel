@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """多模型台账实测运行器（J2）。
 
-同一组固定案例 C1-C4、同一提示词、同一作品版本，逐家跑真实模型：
+同一组冻结样例（docs/model-cases-12.json，12 题）、同一提示词、同一作品版本，逐家跑真实模型：
 模型只做「自然语言变更描述 -> 结构化 ECO 意图 JSON」，输出过本地输出门
 （schema 校验 + 原文回指 + 位号对账 + 量级检查，见 eco_sentinel/adapters.py），
 校验失败把精确报错回灌模型定向修复，封顶 2 次，超限记 SCHEMA_REJECTED
@@ -36,12 +36,10 @@ from eco_sentinel.adapters import Classification, ModelAdapter, run_with_repair
 from eco_sentinel.engine import Sentinel
 from eco_sentinel.io import load_change_order, load_design
 
-CASES = [
-    ("C1", "case1_normal_reverify"),
-    ("C2", "case2_locked_blocked"),
-    ("C3", "case3_waiver_path"),
-    ("C4", "case4_eol_substitute"),
-]
+def load_cases() -> list:
+    """冻结样例集 v2（12 题）：预期归类先于实测写定，集哈希防事后改题。"""
+    data = json.loads((ROOT / "docs/model-cases-12.json").read_text(encoding="utf-8"))
+    return data["entries"]
 
 # 意图枚举 -> 台账归类枚举（docs/model-ledger.md 预期列口径）
 INTENT_TO_CATEGORY = {
@@ -205,13 +203,14 @@ def run_vendor(vendor: str, model: str, commit_sha: str) -> dict:
     vendor_label, call = VENDORS[vendor]
     run_date = date.today().isoformat()
     results = []
-    for case_id, case_name in CASES:
+    cases = load_cases()
+    for entry in cases:
+        case_id, case_name = entry["id"], entry["design_case"]
         case_dir = ROOT / "tests" / "cases" / case_name
         design = load_design(case_dir / "design.json")
         order = load_change_order(case_dir / "change.json")
-        expected = json.loads((case_dir / "expected.json").read_text(encoding="utf-8"))[
-            "expected_category"
-        ]
+        order.description = entry["description"]
+        expected = entry["expected_category"]
         whitelist = {c.ref for c in design.components}
         base_prompt = build_prompt(design, order.description)
         attempts = []
@@ -309,6 +308,7 @@ def run_vendor(vendor: str, model: str, commit_sha: str) -> dict:
         "commit_sha": commit_sha,
         "run_date": run_date,
         "cost": "¥0（免费层/免费额度）",
+        "case_set": "docs/model-cases-12.json v2-12case-20261216",
         "hits": sum(1 for r in results if r["hit"]),
         "cases": results,
     }
@@ -318,18 +318,18 @@ def run_vendor(vendor: str, model: str, commit_sha: str) -> dict:
     out = ROOT / "docs" / "model-runs" / f"{run_date}-{vendor}-{model}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(archive, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"留档: {out.relative_to(ROOT)} sha256={archive['archive_sha256'][:12]} 命中 {archive['hits']}/4")
+    print(f"留档: {out.relative_to(ROOT)} sha256={archive['archive_sha256'][:12]} 命中 {archive['hits']}/{len(cases)}")
     return archive
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="多模型台账实测（C1-C4 固定集）")
+    parser = argparse.ArgumentParser(description="多模型台账实测（12 题冻结集）")
     parser.add_argument("--vendor", required=True, choices=sorted(VENDORS))
     parser.add_argument("--model", required=True)
     parser.add_argument("--commit-sha", default="", help="作品版本锚点（7 位短哈希）")
     args = parser.parse_args()
     archive = run_vendor(args.vendor, args.model, args.commit_sha)
-    return 0 if archive["hits"] == 4 else 1
+    return 0 if archive["hits"] == len(load_cases()) else 1
 
 
 if __name__ == "__main__":
