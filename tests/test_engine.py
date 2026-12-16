@@ -140,5 +140,79 @@ class TestGateAndBoundary(unittest.TestCase):
         self.assertTrue(receipt.equation_ok())
 
 
+class TestFailClosed(unittest.TestCase):
+    """2026-12-16 Claude 复盘 P0 修复回归：误放行一律失败关闭。"""
+
+    def setUp(self):
+        self.design = load_design(CASE1 / "design.json")
+
+    def _run(self, order_d, design=None):
+        return Sentinel().process(design or self.design, ChangeOrder.from_dict(order_d), case="fc")
+
+    def test_part_replace_without_critical_params_blocked(self):
+        """换 5V 料不申报 vout：旧 3.3V 不得沿用判定，锁门待签核且不执行。"""
+        r = self._run({"id": "FC-1", "description": "U2 缺货换同封装 AMS1117-5.0",
+                       "changes": [{"type": "part_replace", "ref": "U2",
+                                    "new_part": "AMS1117-5.0", "affects_nets": ["3V3"]}]})
+        self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF")
+        self.assertFalse(r.applied)
+
+    def test_led_current_uses_after_design_rail(self):
+        """豁免电压锁改 5V 后 LED 复验按 5V 算：12mA 超限不得报合格。"""
+        r = self._run({"id": "FC-2", "description": "改 5V",
+                       "changes": [
+                           {"type": "part_replace", "ref": "U2", "new_part": "AMS1117-5.0",
+                            "new_params": {"vout": 5.0}},
+                           {"type": "param_change", "ref": "R3", "field": "resistance_ohm",
+                            "old": 330, "new": 250, "affects_nets": ["LED_A"]}],
+                       "waivers": [{"target": "C-PWR-01", "approver": "张三", "reason": "测试"}]})
+        self.assertIn("V-002", r.pending_signoff)
+        self.assertIn("12.00mA", r.reverify_details["V-002"])
+
+    def test_hash_binds_critical_content(self):
+        """篡改读数/路径/豁免/模型记录/签核单，verify 必须失败；改单改哈希。"""
+        order = load_change_order(CASE1 / "change.json")
+        r = Sentinel().process(self.design, order, case="fc")
+        self.assertTrue(r.verify())
+        for mutate in (
+            lambda x: x.reverify_details.update({"V-002": "伪造读数"}),
+            lambda x: x.impact_paths.update({"V-002": ["伪造路径"]}),
+            lambda x: x.waivers_used.append({"target": "C-PWR-01", "approver": "李四", "reason": "x"}),
+            lambda x: x.model_entry.update({"predicted": "power_change"}),
+            lambda x: setattr(x, "signoff_sheet", {"status": "APPROVED"}),
+        ):
+            x = copy.deepcopy(r); mutate(x)
+            self.assertFalse(x.verify())
+        r900 = self._run({"id": "ECO-2026-001", "description": order.description,
+                          "changes": [{"type": "param_change", "ref": "R3",
+                                       "field": "resistance_ohm", "old": 330, "new": 900,
+                                       "affects_nets": ["LED_A"]}]})
+        self.assertNotEqual(r.hash, r900.hash)
+
+    def test_empty_and_typo_orders_rejected(self):
+        r = self._run({"id": "FC-4a", "description": "空", "changes": []})
+        self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF")
+        self.assertFalse(r.applied)
+        r = self._run({"id": "FC-4b", "description": "参数名写错",
+                       "changes": [{"type": "param_change", "ref": "R3",
+                                    "field": "resistnce_ohm", "old": 330, "new": 470,
+                                    "affects_nets": ["LED_A"]}]})
+        self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF")
+        self.assertFalse(r.applied)
+
+    def test_unknown_locked_rule_type_blocks(self):
+        """锁定规则类型写错：锁不得失效，改版不执行。"""
+        design = copy.deepcopy(self.design)
+        for con in design.constraints:
+            if con.id == "C-PWR-01":
+                con.rule["type"] = "param_equal"  # 少一个 s
+        r = self._run({"id": "FC-5", "description": "改 5V",
+                       "changes": [{"type": "part_replace", "ref": "U2",
+                                    "new_part": "AMS1117-5.0", "new_params": {"vout": 5.0}}]},
+                      design=design)
+        self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF")
+        self.assertFalse(r.applied)
+
+
 if __name__ == "__main__":
     unittest.main()

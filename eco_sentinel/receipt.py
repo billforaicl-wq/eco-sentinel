@@ -13,7 +13,7 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 
-ENGINE_VERSION = "0.3.0"
+ENGINE_VERSION = "0.4.0"
 RULES_VERSION = "2026.12"
 
 
@@ -48,6 +48,7 @@ class Receipt:
     rules_version: str = RULES_VERSION
     engine_version: str = ENGINE_VERSION
     model_output_hash: str = ""
+    change_order_hash: str = ""  # 绑定变更单全文（改单即改哈希）
     applied: bool = False
     signoff_sheet: dict | None = None
     waivers_used: list = field(default_factory=list)
@@ -106,6 +107,15 @@ class Receipt:
             "rules_version": self.rules_version,
             "engine_version": self.engine_version,
             "model_output_hash": self.model_output_hash,
+            "change_order_hash": self.change_order_hash,
+            # 关键内容全绑定：篡改读数/路径/签核/豁免/模型记录任一字段，
+            # verify() 必须失败（2026-12-16 Claude 复盘 P0-3 修复）
+            "signoff_sheet": self.signoff_sheet,
+            "waivers_used": self.waivers_used,
+            "impact_paths": self.impact_paths,
+            "reverify_details": self.reverify_details,
+            "warnings": list(self.warnings),
+            "model_entry": self.model_entry,
         }
 
     def seal(self) -> "Receipt":

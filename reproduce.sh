@@ -6,6 +6,7 @@ cd "$(dirname "$0")"
 echo "== 1/4 全部测试案例 =="
 python3 tests/run_all.py
 echo "== 2/4 模型输出门与可视化回执单元测试 =="
+python3 -m unittest tests.test_engine
 python3 tests/test_schema_gate.py
 python3 tests/test_report.py
 echo "== 3/4 扰动召回基准（召回门 ≥85%） =="

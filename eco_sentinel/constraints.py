@@ -43,7 +43,7 @@ def evaluate_rule(design: Design, constraint: Constraint) -> tuple[bool, str]:
         expected = rule.get("part", "")
         ok = (comp.part == expected) if expected else True
         return ok, f"{rule['ref']} 当前料号 {comp.part}，锁定料号 {expected or '(位置锁定)'}"
-    return True, f"未知规则类型 {rtype}，跳过求值"
+    return False, f"未知规则类型 {rtype!r}，规则不可求值，按不满足处理（失败关闭）"
 
 
 def find_touches(before: Design, after: Design, order: ChangeOrder) -> list:
@@ -55,7 +55,9 @@ def find_touches(before: Design, after: Design, order: ChangeOrder) -> list:
         ok_after, detail = evaluate_rule(after, con)
         touched = False
         kind = ""
-        if con.rule.get("type") == "part_locked" and con.rule.get("ref") in replaced_refs:
+        if con.rule.get("type") not in ("param_equals", "param_range", "cost_max", "part_locked"):
+            touched, kind = True, "规则不可求值（未知规则类型，失败关闭）"
+        elif con.rule.get("type") == "part_locked" and con.rule.get("ref") in replaced_refs:
             touched, kind = True, "变更触碰（锁定器件被换料）"
         elif not ok_after:
             ok_before, _ = evaluate_rule(before, con)
@@ -65,7 +67,7 @@ def find_touches(before: Design, after: Design, order: ChangeOrder) -> list:
             touches.append(
                 {
                     "constraint_id": con.id,
-                    "level": con.level,
+                    "level": con.level if con.level in ("locked", "adjustable", "free") else "locked",
                     "description": con.description,
                     "kind": kind,
                     "detail": detail,
