@@ -40,10 +40,80 @@ _CLOCK_RE = re.compile(r"(CLK|OSC|XTAL|MCLK|HSE|LSE)", re.IGNORECASE)
 SPATIAL_THRESHOLD_MM = 2.0  # 同层包围盒边距 ≤ 此值建空间邻近边
 
 
-def net_class(name: str) -> str:
-    """网络分级：ground / power / clock / signal。"""
+def _net_voltage_token(name: str):
+    """网名里明示的电压值（3V3->3.3、+3.3V->3.3、5V->5.0），无则 None。"""
+    m = re.search(r"(\d+)\.(\d+)\s*V", name or "", re.IGNORECASE)
+    if m:
+        return float(f"{m.group(1)}.{m.group(2)}")
+    m = re.search(r"(\d+)V(\d+)", name or "", re.IGNORECASE)
+    if m:
+        return float(f"{m.group(1)}.{m.group(2)}")
+    m = re.search(r"(\d+)\s*V(?![\d.])", name or "", re.IGNORECASE)
+    if m:
+        return float(m.group(1))
+    return None
+
+
+_OUTPUT_PIN_RE = re.compile(r"^(OUT|VOUT|OUTPUT|VO)$", re.IGNORECASE)
+
+
+def constraint_rail_nets(design: Design, con) -> set:
+    """锁定约束的锚定轨：按账本锚点器件/引脚角色+拓扑推导，不靠网名正则
+    （Claude 终审 P0-5：3V3 改名 VDDA 锁门不得失效）。
+
+    优先级：规则显式 net（须真实存在且锚点挂在该网）> 锚点输出脚
+    （OUT/VOUT 角色）所在网 > 拓扑推导——锚点非地网络中剔除上游侧
+    （网名明示电压与锁定值不符的输入轨、串联保险丝所在网）。
+    """
+    rule = con.rule or {}
+    anchor = rule.get("ref")
+    if not anchor:
+        return set()
+    nets_by_name = {n.name: n for n in design.nets}
+    declared = rule.get("net")
+    if declared and declared in nets_by_name and anchor in nets_by_name[declared].refs():
+        return {declared}
+    anchor_nets = {n.name for n in design.nets
+                   if anchor in n.refs() and n.name not in GLOBAL_NETS}
+    out_nets = {n.name for n in design.nets for pin in n.pins
+                if pin.get("ref") == anchor
+                and _OUTPUT_PIN_RE.match(str(pin.get("pin", "")))}
+    out_nets &= anchor_nets
+    if out_nets:
+        return out_nets
+    locked_v = rule.get("value") if rule.get("type") == "param_equals" else None
+    rails = set()
+    for name in anchor_nets:
+        token = _net_voltage_token(name)
+        if isinstance(locked_v, (int, float)) and token is not None \
+                and abs(token - float(locked_v)) > 0.01:
+            continue  # 明示电压不符：上游输入轨，不是锁定输出轨
+        if any(r.startswith("F") for r in nets_by_name[name].refs()):
+            continue  # 串联保险丝所在网是供电入口侧
+        rails.add(name)
+    return rails or anchor_nets
+
+
+def locked_rail_nets(design: Design) -> set:
+    """全部 locked 数值约束锚定的轨网集合（改名后仍按拓扑认轨）。"""
+    rails = set()
+    for con in design.constraints:
+        if con.level == "locked" and (con.rule or {}).get("type") in (
+                "param_equals", "param_range"):
+            rails |= constraint_rail_nets(design, con)
+    return rails
+
+
+def net_class(name: str, design: Design | None = None) -> str:
+    """网络分级：ground / power / clock / signal。
+
+    传 design 时锁定轨按约束账本锚定判 power，网名改成 VDDA 之类
+    不再降级为信号网（P0-5）；无 design 时退回网名正则（仅展示用）。
+    """
     if name in GLOBAL_NETS:
         return "ground"
+    if design is not None and name in locked_rail_nets(design):
+        return "power"
     if _POWER_RE.match(name or ""):
         return "power"
     if _CLOCK_RE.search(name or ""):
@@ -76,7 +146,7 @@ def derived_changed_nets(design: Design, graph: "ImpactGraph", ch) -> set:
     电源/时钟网上。普通上拉电阻改阻值不算改电源轨，防误报爆炸。
     """
     seed_nets = {n for n in graph.nets_of(ch.ref) if n not in GLOBAL_NETS}
-    critical = {n for n in seed_nets if net_class(n) in ("power", "clock")}
+    critical = {n for n in seed_nets if net_class(n, design) in ("power", "clock")}
     derived = {n for n in seed_nets if n not in critical}
     if not critical:
         return derived
@@ -164,7 +234,7 @@ def compute_impact(design: Design, order: ChangeOrder) -> dict:
             value_changed_nets.update(ch.affects_nets)
     tier2_nets: set = set()
     for net in changed_nets & value_changed_nets:
-        if net_class(net) in ("power", "clock"):
+        if net_class(net, design) in ("power", "clock"):
             for ref in graph.comps_on(net):
                 tier2_nets.update(
                     n for n in graph.nets_of(ref) if n not in GLOBAL_NETS and n not in changed_nets
@@ -221,7 +291,7 @@ def compute_impact(design: Design, order: ChangeOrder) -> dict:
         hit_tier2 = v.dep_nets & tier2_nets
         if hit_tier2 and not hit_comps:
             reasons.append(
-                f"电源/时钟网二跳波及: 经 {sorted(n for n in changed_nets & value_changed_nets if net_class(n) in ('power', 'clock'))} "
+                f"电源/时钟网二跳波及: 经 {sorted(n for n in changed_nets & value_changed_nets if net_class(n, design) in ('power', 'clock'))} "
                 f"到达 {sorted(hit_tier2)}"
             )
         hit_spatial = v.dep_components & set(spatial_neighbors)
@@ -264,7 +334,7 @@ def compute_impact(design: Design, order: ChangeOrder) -> dict:
     return {
         "changed_refs": changed_refs,
         "changed_nets": sorted(changed_nets),
-        "net_classes": {n: net_class(n) for n in sorted(changed_nets)},
+        "net_classes": {n: net_class(n, design) for n in sorted(changed_nets)},
         "tier2_nets": sorted(tier2_nets),
         "spatial_neighbors": {k: v for k, v in sorted(spatial_neighbors.items())},
         "impacted_components": sorted(impacted_components),

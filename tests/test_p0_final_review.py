@@ -264,8 +264,11 @@ class TestP05NetNameLock(NoPassMixin, unittest.TestCase):
 
     def test_input_side_cap_not_chain_locked(self):
         """5V 输入侧 bulk 电容减小不连坐 3V3 锁（黄金集 G25 口径）。"""
+        def mut(d):  # C15 容值参数为黄金集人工标注口径
+            next(c for c in d["components"] if c["ref"] == "C15")["params"] = {
+                "capacitance_uf": 22.0}
         r = run(REV3, [pc("C15", "capacitance_uf", 2.2)],
-                desc="C15 5V bulk 电容改 2.2uF")
+                desc="C15 5V bulk 电容改 2.2uF", mut=mut)
         self.assertNotEqual(r.status, "BLOCKED_PENDING_SIGNOFF", r.to_dict())
 
 

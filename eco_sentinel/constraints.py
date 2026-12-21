@@ -22,7 +22,7 @@ locked 级触碰且无有效豁免 → 停手出签核单；adjustable 级违规
 """
 from __future__ import annotations
 
-from .graph import ImpactGraph, _bbox_gap, derived_changed_nets, net_class
+from .graph import ImpactGraph, _bbox_gap, constraint_rail_nets, derived_changed_nets
 from .model import ChangeOrder, Constraint, Design
 
 KNOWN_RULE_TYPES = ("param_equals", "param_range", "cost_max", "part_locked",
@@ -83,6 +83,15 @@ def evaluate_rule(design: Design, constraint: Constraint) -> tuple[bool, str]:
     return False, f"未知规则类型 {rtype!r}，规则不可求值，按不满足处理（失败关闭）"
 
 
+def _part_locked_moved(before: Design, after: Design, ref: str) -> bool:
+    """part_locked 器件位置/封装是否被改动（型号锁定含位置锁定，P0-6）。"""
+    try:
+        b, a = before.component(ref), after.component(ref)
+    except KeyError:
+        return True
+    return b.position != a.position or b.footprint != a.footprint
+
+
 def find_touches(before: Design, after: Design, order: ChangeOrder) -> list:
     """找出被本次变更触碰的约束（违规触碰 + part_locked 变更触碰）。"""
     changed_refs = {c.ref for c in order.changes}
@@ -96,6 +105,12 @@ def find_touches(before: Design, after: Design, order: ChangeOrder) -> list:
             touched, kind = True, "规则不可求值（未知规则类型，失败关闭）"
         elif con.rule.get("type") == "part_locked" and con.rule.get("ref") in replaced_refs:
             touched, kind = True, "变更触碰（锁定器件被换料）"
+        elif con.rule.get("type") == "part_locked" and con.rule.get("ref") in changed_refs \
+                and _part_locked_moved(before, after, con.rule["ref"]):
+            touched, kind = True, "变更触碰（锁定器件被挪位/改封装，位置锁定）"
+        elif con.rule.get("type") == "keepout" and not ok_after \
+                and "不可求值" in detail:
+            touched, kind = True, "规则不可求值（keepout 无坐标登记，失败关闭）"
         elif not ok_after:
             ok_before, _ = evaluate_rule(before, con)
             if ok_before:
@@ -125,16 +140,9 @@ def find_touches(before: Design, after: Design, order: ChangeOrder) -> list:
             continue
         if not anchor or anchor in changed_refs:
             continue
-        anchor_critical = {n for n in graph.nets_of(anchor) if net_class(n) in ("power", "clock")}
-        # 锚点只认锁定轨本身：规则带 net 字段优先；否则按锁定电压值
-        # 匹配网名（如 3.3V -> 3V3），避免 5V 输入侧改动连坐 3V3 锁。
-        if con.rule.get("net"):
-            anchor_critical &= {con.rule["net"]}
-        elif con.rule.get("type") == "param_equals" and isinstance(con.rule.get("value"), (int, float)):
-            token = f"{con.rule['value']:g}".replace(".", "V")
-            matched = {n for n in anchor_critical if token.upper() in n.upper()}
-            if matched:
-                anchor_critical = matched
+        # 锚定轨按账本锚点器件/引脚角色+拓扑推导，不靠网名正则
+        # （P0-5：3V3 改名 VDDA 间接触锁仍触发；5V 输入侧不连坐）。
+        anchor_critical = constraint_rail_nets(before, con)
         if not anchor_critical:
             continue
         for ch in order.changes:
