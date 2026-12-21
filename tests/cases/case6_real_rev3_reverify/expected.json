@@ -1,4 +1,22 @@
-{"status": "READY", "applied": true, "equation": "5 = 5 + 0 + 0",
- "impacted": ["V-I2C1", "V-IMU", "V-LED-L", "V-MCU", "V-PWR-5V"],
- "reverified": ["V-I2C1", "V-IMU", "V-LED-L", "V-MCU", "V-PWR-5V"],
- "pending_signoff": [], "waived": [], "expected_category": "param_change"}
+{
+ "status": "READY",
+ "applied": true,
+ "equation": "5 = 5 + 0 + 0",
+ "impacted": [
+  "V-I2C1",
+  "V-IMU",
+  "V-LED-L",
+  "V-MCU",
+  "V-PWR-5V"
+ ],
+ "reverified": [
+  "V-I2C1",
+  "V-IMU",
+  "V-LED-L",
+  "V-MCU",
+  "V-PWR-5V"
+ ],
+ "pending_signoff": [],
+ "waived": [],
+ "expected_category": "part_substitute"
+}

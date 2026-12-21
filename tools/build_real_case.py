@@ -5,7 +5,7 @@
   board/rev3-4layer/pcb/PCB1.epcb2（官方示例工程，294 器件 + U6 二维码）
 本脚本只读解析该文件的 PCB 文档段（COMPONENT/ATTR/PAD_NET 记录），
 提取位号、器件型号、焊盘-网络连接建图；不写回、不修改工程文件
-（官方警告勿直接读写 .eprj3 做双向同步，此处为只读离线解析副本）。
+（编辑器或 Agent 正在操作时不要同时改文件；此处为只读离线解析副本）。
 
 约束与验证账本为我方 2026-12-16 依据器件型号与网络连接所做标注，
 非官方结论；参数值由型号编码解码（电阻 5101=5.1kΩ、4701=4.7kΩ、
@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PARAM_DECODE = {
     "0402WGF5101TCE": {"resistance_ohm": 5100},
     "0402WGF4701TCE": {"resistance_ohm": 4700},
+    "0402WGF2201TCE": {"resistance_ohm": 2200},
     "0402WGF1002TCE": {"resistance_ohm": 10000},
     "0402CG200J500NT": {"capacitance_pf": 20},
     "ME6211C33M5G-N": {"voltage_v": 3.3},
@@ -111,8 +112,8 @@ CONSTRAINTS = [
      "rule": {"type": "part_locked", "ref": "F1", "part": "ASMD1206-075"},
      "evidence": ANN},
     {"id": "C-I2C-PULLUP", "level": "adjustable",
-     "description": "I2C 上拉电阻 R3/R4/R5/R6 建议 1k–10kΩ（HT16K33A 总线）",
-     "rule": {"type": "param_range", "ref": "R3", "refs": ["R3", "R4", "R5", "R6"], "param": "resistance_ohm", "min": 1000, "max": 10000},
+     "description": "I2C 上拉电阻 R3/R4/R5/R6 建议 1.53k–10kΩ（HT16K33A 总线，上拉接 5V 轨，Rp(min)=(5-0.4)/3mA≈1.53kΩ）",
+     "rule": {"type": "param_range", "ref": "R3", "refs": ["R3", "R4", "R5", "R6"], "param": "resistance_ohm", "min": 1533, "max": 10000},
      "evidence": ANN},
     {"id": "C-OSC-CAP", "level": "adjustable",
      "description": "晶振负载电容 C7/C8 建议 15–25pF（12MHz 晶振 Y1）",
@@ -135,11 +136,11 @@ VERIFICATIONS = [
      "evidence": ANN},
     {"id": "V-I2C1", "name": "I2C1 总线上拉（R3/R4→U2 左半屏）", "status": "pass",
      "depends_on": {"components": ["R3", "R4", "U2"], "nets": ["SDA1", "SCL1"]},
-     "check": {"type": "param_range", "ref": "R3", "refs": ["R3", "R4"], "param": "resistance_ohm", "min": 1000, "max": 10000},
+     "check": {"type": "param_range", "ref": "R3", "refs": ["R3", "R4"], "param": "resistance_ohm", "min": 1533, "max": 10000},
      "evidence": ANN},
     {"id": "V-I2C2", "name": "I2C2 总线上拉（R5/R6→U3 右半屏）", "status": "pass",
      "depends_on": {"components": ["R5", "R6", "U3"], "nets": ["SDA2", "SCL2"]},
-     "check": {"type": "param_range", "ref": "R5", "refs": ["R5", "R6"], "param": "resistance_ohm", "min": 1000, "max": 10000},
+     "check": {"type": "param_range", "ref": "R5", "refs": ["R5", "R6"], "param": "resistance_ohm", "min": 1533, "max": 10000},
      "evidence": ANN},
     {"id": "V-OSC", "name": "12MHz 晶振负载电容（Y1/C7/C8）", "status": "pass",
      "depends_on": {"components": ["Y1", "C7", "C8"], "nets": ["OSC_IN", "OSC_OUT"]},
@@ -192,13 +193,18 @@ CASES = {
         "waivers": [],
     },
     "case6_real_rev3_reverify": {
+        # 换料案例（Claude 第二轮新 P0-3）：只改参数值不改料号，
+        # BOM 仍采购 4.7k；必须 R3/R4 一起换 2.2k 料号（SDA/SCL 成对）。
         "id": "ECO-REAL-002",
-        "description": "I2C1 上拉电阻 R3 阻值由 4.7kΩ 调整为 2.2kΩ，改善 SDA1 上升沿",
-        "changes": [{
-            "type": "param_change", "ref": "R3", "field": "resistance_ohm",
-            "old": 4700, "new": 2200,
-            "affects_nets": ["SDA1"],
-        }],
+        "description": "I2C1 上拉电阻 R3 R4 由 4.7kΩ 换料为 2.2kΩ（0402WGF2201TCE），改善 SDA1/SCL1 上升沿",
+        "changes": [
+            {"type": "part_replace", "ref": "R3", "new_part": "0402WGF2201TCE",
+             "new_params": {"resistance_ohm": 2200},
+             "new_footprint": "a2cd2b31b9d65ecb", "affects_nets": ["SDA1"]},
+            {"type": "part_replace", "ref": "R4", "new_part": "0402WGF2201TCE",
+             "new_params": {"resistance_ohm": 2200},
+             "new_footprint": "a2cd2b31b9d65ecb", "affects_nets": ["SCL1"]},
+        ],
         "waivers": [],
     },
 }

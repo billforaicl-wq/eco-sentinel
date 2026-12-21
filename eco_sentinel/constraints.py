@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import math
 
+from .adapters import decode_part_resistance, decode_part_voltage
 from .graph import ImpactGraph, _bbox_gap, constraint_rail_nets, derived_changed_nets
 from .model import ChangeOrder, Constraint, Design
 
@@ -117,6 +118,31 @@ def find_touches(before: Design, after: Design, order: ChangeOrder) -> list:
             ok_before, _ = evaluate_rule(before, con)
             if ok_before:
                 touched, kind = True, "违规触碰（改版后违反约束）"
+        # 料号解码触锁（第二轮①）：锚点换料但未申报关键参数时，
+        # after 副本仍是旧值、规则求值不违规；新料号编码解出的
+        # 电压/阻值若违反锁定值，触锁原因照样列入签核单。
+        if not touched and con.level == "locked" \
+                and con.rule.get("type") in ("param_equals", "param_range"):
+            anchor = con.rule.get("ref")
+            for ch in order.changes:
+                if ch.type != "part_replace" or ch.ref != anchor or not ch.new_part:
+                    continue
+                param = con.rule.get("param", "")
+                decoded = (decode_part_voltage(ch.new_part)
+                           if param in ("voltage_v", "vout", "supply_v")
+                           else decode_part_resistance(ch.new_part)
+                           if param == "resistance_ohm" else None)
+                if decoded is None:
+                    continue
+                if con.rule["type"] == "param_equals":
+                    bad = abs(decoded - float(con.rule["value"])) > float(con.rule.get("tol", 0.0))
+                else:
+                    bad = not (float(con.rule["min"]) <= decoded <= float(con.rule["max"]))
+                if bad:
+                    touched, kind = True, "违规触碰（新料号解码值违反锁定约束）"
+                    detail = (f"{anchor} 换料 {ch.new_part} 料号解码 {param}={decoded:g}，"
+                              f"违反锁定约束 {con.id}（{con.description}）")
+                    break
         if touched:
             touches.append(
                 {

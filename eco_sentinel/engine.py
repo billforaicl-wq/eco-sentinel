@@ -11,7 +11,8 @@ import math
 from dataclasses import asdict
 
 from .adapters import (ModelAdapter, RuleEngineAdapter, _parse_quantity,
-                       decode_part_voltage, mentioned_refdes, part_family,
+                       decode_part_resistance, decode_part_voltage,
+                       mentioned_refdes, part_family, quantities_in_text,
                        validate_intent)
 from .constraints import find_touches, make_signoff_sheet, validate_constraint_ledger
 from .graph import compute_impact
@@ -200,6 +201,42 @@ def _intent_errors(design: Design, order: ChangeOrder) -> list:
             f"模型意图 targets {sorted(target_refs)} 与变更条目位号 "
             f"{sorted(change_refs)} 不一致（漏项/多项），拒绝执行待签核")
         return errors
+    # 四道不依赖模型的核对（Claude 第二轮①）：意图与变更单同源时
+    # 互相对账必然一致，必须拿原文与工程现值当第三方证据。
+    mentioned = mentioned_refdes(order.description, refs)
+    for t in targets:
+        ref = t["refdes"]
+        # 核对四：原文没写位号停手请人确认，不许模型猜；原文写了
+        # 该器件现料号（确定性映射）不算猜。
+        comp = design.component(ref)
+        if ref not in mentioned and comp.part not in (order.description or ""):
+            errors.append(
+                f"变更描述未提及位号 {ref}（也未写其现料号 {comp.part}），"
+                "模型不得猜位号，停手请人确认待签核")
+        if t.get("attribute") in ("value", "voltage"):
+            span = t.get("source_span", "")
+            span_qtys = quantities_in_text(span)
+            # 核对一：新值必须能从原文片段解析出来
+            to_qty = _parse_quantity(t.get("to_val", ""))
+            if to_qty is None or not any(
+                    abs(q - to_qty) <= max(1e-9, abs(to_qty) * 0.01) for q in span_qtys):
+                errors.append(
+                    f"模型意图 {ref} 新值 {t.get('to_val')!r} 无法从原文片段 "
+                    f"{span!r} 解析（原文没写这个值），拒绝执行待签核")
+            # 核对二：原值必须等于工程现值
+            from_qty = _parse_quantity(t.get("from_val", ""))
+            current = None
+            for key, val in comp.params.items():
+                if isinstance(val, (int, float)) and not isinstance(val, bool):
+                    factor = {"capacitance_pf": 1e-12, "capacitance_nf": 1e-9,
+                              "capacitance_uf": 1e-6}.get(key, 1.0)
+                    if from_qty is not None and abs(val * factor - from_qty) <= max(1e-9, abs(from_qty) * 0.01):
+                        current = val
+                        break
+            if current is None:
+                errors.append(
+                    f"模型意图 {ref} 原值 {t.get('from_val')!r} 与工程现值 "
+                    f"{comp.params} 对不上，拒绝执行待签核")
     # 逐 target 新值对账：意图说改到多少，条目必须改到多少
     scale = {"capacitance_pf": 1e-12, "capacitance_nf": 1e-9, "capacitance_uf": 1e-6}
     for t in targets:
@@ -316,6 +353,27 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
                 errors.append(
                     f"{ch.ref} 换料功能族不一致：原 {comp.part}（{fam_old}）"
                     f"-> {ch.new_part}（{fam_new}），拒绝执行待签核")
+            # 电阻料号解码对账（第二轮新 P0-1）：自报阻值与料号编码
+            # 冲突即停；阻值是关键参数而料号解不出编码（编造料号
+            # FAKE-123 之类）即待签核，不许自证。
+            decoded_r = decode_part_resistance(ch.new_part)
+            if decoded_r is not None:
+                val = ch.new_params.get("resistance_ohm")
+                if isinstance(val, (int, float)) and abs(val - decoded_r) > max(1e-9, decoded_r * 0.01):
+                    errors.append(
+                        f"{ch.ref} 换料 {ch.new_part} 料号解码阻值 {decoded_r:g}Ω "
+                        f"与自报 {val:g}Ω 冲突（参数自证），拒绝执行待签核")
+            elif "resistance_ohm" in crit.get(ch.ref, set()) and ch.new_part != comp.part:
+                errors.append(
+                    f"{ch.ref} 换料 {ch.new_part} 料号解码表查不到阻值"
+                    "（关键参数无独立证据，编造/未知料号不放行），拒绝执行待签核")
+            # 未知功能族 + 申报数值关键参数 + 无任何解码证据 = 自证
+            crit_numeric = {k for k in crit.get(ch.ref, set()) if k != "pin_compatible"}
+            if (fam_new is None and crit_numeric and ch.new_part != comp.part
+                    and decoded_v is None and decoded_r is None):
+                errors.append(
+                    f"{ch.ref} 换料 {ch.new_part} 功能族未知且关键参数 "
+                    f"{sorted(crit_numeric)} 无料号解码证据（参数自证），拒绝执行待签核")
         elif ch.type == "net_change":
             if not ch.new_params:
                 errors.append(f"{ch.ref} net_change 未给出任何参数变更，拒绝执行")
@@ -444,6 +502,8 @@ class Sentinel:
                 signoff_sheet={
                     "change_id": order.id,
                     "change_description": order.description,
+                    # 签核单同时列触锁原因（第二轮①）：校验失败提前
+                    # 返回不得丢掉已算好的触锁结果，锁门原因须可见。
                     "blocked_by": [
                         {
                             "constraint_id": "VALIDATION",
@@ -453,6 +513,15 @@ class Sentinel:
                             "evidence": "",
                         }
                         for err in validation_errors
+                    ] + [
+                        {
+                            "constraint_id": t["constraint_id"],
+                            "description": t.get("description", ""),
+                            "kind": "锁定约束触碰",
+                            "detail": t["detail"],
+                            "evidence": t.get("evidence", ""),
+                        }
+                        for t in blocking
                     ],
                     "impacted_verifications": list(impacted),
                     "required_action": "补齐/修正变更单后重新提交（换料须申报关键参数新值）",

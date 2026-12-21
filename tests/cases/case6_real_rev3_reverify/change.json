@@ -1,15 +1,29 @@
 {
  "id": "ECO-REAL-002",
- "description": "I2C1 上拉电阻 R3 阻值由 4.7kΩ 调整为 2.2kΩ，改善 SDA1 上升沿",
+ "description": "I2C1 上拉电阻 R3 R4 由 4.7kΩ 换料为 2.2kΩ（0402WGF2201TCE），改善 SDA1/SCL1 上升沿",
  "changes": [
   {
-   "type": "param_change",
+   "type": "part_replace",
    "ref": "R3",
-   "field": "resistance_ohm",
-   "old": 4700,
-   "new": 2200,
+   "new_part": "0402WGF2201TCE",
+   "new_params": {
+    "resistance_ohm": 2200
+   },
+   "new_footprint": "a2cd2b31b9d65ecb",
    "affects_nets": [
     "SDA1"
+   ]
+  },
+  {
+   "type": "part_replace",
+   "ref": "R4",
+   "new_part": "0402WGF2201TCE",
+   "new_params": {
+    "resistance_ohm": 2200
+   },
+   "new_footprint": "a2cd2b31b9d65ecb",
+   "affects_nets": [
+    "SCL1"
    ]
   }
  ],

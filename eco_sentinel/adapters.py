@@ -1,9 +1,9 @@
 """模型适配器接口：神经符号解耦——语义归大模型，风控归确定性。
 
-AI Agent 赛道要求接入模型并提供可复现运行记录。设计上把模型放在
-「把自然语言变更描述归类为变更类型」这一步：归类错了只影响台账
-比对，不影响影响图谱的正确性（图谱由规则与网表证据计算）。
-同一组测试案例在多家模型上跑归类，逐项比对命中，即兼容性台账。
+模型起草结构化 ECO 意图，确定性代码逐项核对原文与工程现值，
+引擎裁决：模型不能放行，也不能解锁。意图进执行链对账（拒答/
+熔断/漏项/新值与原文或条目不一致一律停手），同一组冻结样例在
+多家模型上跑，逐项比对命中与回执，即兼容性台账。
 """
 from __future__ import annotations
 
@@ -37,8 +37,12 @@ _REFDES_RE = re.compile(r"(?<![A-Z0-9])([A-Z]{1,3}\d{1,4})(?![A-Z0-9])")
 
 
 def mentioned_refdes(text: str, whitelist: set) -> set:
-    """描述中确定性抽取的位号（独立 token 且在白名单内）。"""
-    return set(_REFDES_RE.findall(text or "")) & set(whitelist)
+    """描述中确定性抽取的位号（独立 token 且在白名单内，大小写不敏感）。
+
+    口语小写位号（r3/c10）同样算提及：漏抽取对账不许靠大小写绕过
+    （Claude 第二轮四道核对之三）。
+    """
+    return set(_REFDES_RE.findall((text or "").upper())) & set(whitelist)
 
 
 # 料号解码表（Claude 终审 P0-3）：换料关键参数不得由变更单自证，
@@ -81,6 +85,24 @@ def part_family(part: str):
     return None
 
 
+# 电阻料号阻值解码（Claude 第二轮新 P0-1：第 3 组只修了电压，
+# 换电阻料号仍能自证）。国巨 0402WGF/0603WAF 等四位编码：
+# 前三位有效数字、第四位十进制指数（4701=470×10=4.7kΩ，
+# 2201=2.2kΩ，1005=100×10^5=10MΩ）。只登记已核编码规则。
+_RESISTOR_PATTERNS = (
+    re.compile(r"^(?:0402WGF|0603WAF|0603WGF|0805W8F|1206W4F)(\d{3})(\d)"),
+)
+
+
+def decode_part_resistance(part: str):
+    """从电阻料号编码解阻值（Ω），解不出返回 None。"""
+    for pattern in _RESISTOR_PATTERNS:
+        m = pattern.search(part or "")
+        if m:
+            return int(m.group(1)) * (10 ** int(m.group(2)))
+    return None
+
+
 
 def _parse_quantity(text: str):
     """解析带单位量值（含 4k7 式写法、µ/μ 与全角归一），失败返回 None。"""
@@ -98,6 +120,23 @@ def _parse_quantity(text: str):
             val += float(frac) * _UNIT_MULT[unit] / 10.0
         return val
     return float(m.group(4))
+
+
+_QTY_TOKEN_RE = re.compile(r"\d+(?:\.\d+)?[kKMmunp]?\d?\s*(?:Ω|ohm|V|F|Hz|%)?", re.I)
+
+
+def quantities_in_text(text: str) -> list:
+    """从原文片段确定性抽取全部量值（四道核对之一：新值须原文可解析）。
+
+    料号内嵌数值（如 AMS1117-5.0 的 5.0）也算原文证据；位号数字
+    （R3 的 3）会混入，只作候选集比对、不单独作放行依据。
+    """
+    vals = []
+    for tok in _QTY_TOKEN_RE.findall(text or ""):
+        qty = _parse_quantity(tok.strip())
+        if qty is not None:
+            vals.append(qty)
+    return vals
 
 
 def _magnitude_ok(attribute: str, val: float) -> bool:
