@@ -1,1 +1,20 @@
-{"changes":[{"affects_nets":["3V3"],"new_cost":0.85,"new_params":{"vout":5.0},"new_part":"AMS1117-5.0","ref":"U2","type":"part_replace"}],"description":"客户要求改成 5V 供电：稳压器 U2 换成 5V 变体 AMS1117-5.0","id":"ECO-2026-002","waivers":[]}
+{
+  "changes": [
+    {
+      "affects_nets": [
+        "3V3"
+      ],
+      "new_cost": 0.85,
+      "new_params": {
+        "vout": 5.0
+      },
+      "new_part": "AMS1117-5.0",
+      "ref": "U2",
+      "type": "part_replace",
+      "new_footprint": "SOT-223"
+    }
+  ],
+  "description": "客户要求改成 5V 供电：稳压器 U2 换成 5V 变体 AMS1117-5.0",
+  "id": "ECO-2026-002",
+  "waivers": []
+}

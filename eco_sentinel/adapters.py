@@ -1,4 +1,4 @@
-"""模型适配器接口：模型只做语义归类，影响判定靠网表证据。
+"""模型适配器接口：神经符号解耦——语义归大模型，风控归确定性。
 
 AI Agent 赛道要求接入模型并提供可复现运行记录。设计上把模型放在
 「把自然语言变更描述归类为变更类型」这一步：归类错了只影响台账
@@ -31,7 +31,55 @@ _UNIT_MULT = {"k": 1e3, "K": 1e3, "M": 1e6, "m": 1e-3, "u": 1e-6, "n": 1e-9, "p"
 _QTY_RE = re.compile(
     r"^\s*(\d+(?:\.\d+)?)([kKMmunp])(\d)?\s*[A-Za-zΩµμ%]*\s*$|^\s*(\d+(?:\.\d+)?)\s*[A-Za-zΩµμ%]*\s*$"
 )
-_REFDES_RE = re.compile(r"[A-Z]{1,3}\d{1,4}")
+# 位号须为独立 token：I2C1/AMS1117/ME6211C33 里的子串不是位号，
+# 否则描述对账会把总线名/料号误认成漏抽取位号。
+_REFDES_RE = re.compile(r"(?<![A-Z0-9])([A-Z]{1,3}\d{1,4})(?![A-Z0-9])")
+
+
+def mentioned_refdes(text: str, whitelist: set) -> set:
+    """描述中确定性抽取的位号（独立 token 且在白名单内）。"""
+    return set(_REFDES_RE.findall(text or "")) & set(whitelist)
+
+
+# 料号解码表（Claude 终审 P0-3）：换料关键参数不得由变更单自证，
+# 能从料号编码解出的电压与自报值对账，冲突即停；解不出的电压类
+# 换料待签核。只登记已实测/公开编码规则，不猜未知料号。
+_VOLTAGE_PATTERNS = (
+    (re.compile(r"ME6211C(\d)(\d)"), lambda m: int(m.group(1)) + int(m.group(2)) / 10.0),
+    (re.compile(r"(?:AMS1117|TLV1117|AP2112K|HT7333|XC6206P)(?:-|_)?(\d+\.\d+)"),
+     lambda m: float(m.group(1))),
+    (re.compile(r"(?:AMS1117|TLV1117)-(\d+\.\d+)"), lambda m: float(m.group(1))),
+)
+
+_PART_FAMILIES = (
+    (re.compile(r"^CL\d"), "capacitor"),
+    (re.compile(r"^(RC\d|0402WGF|0603WAF|CRCW)"), "resistor"),
+    (re.compile(r"^NE555"), "timer"),
+    (re.compile(r"^LSM6"), "imu"),
+    (re.compile(r"^(ME6211|AMS1117|TLV1117|AP2112)"), "regulator"),
+    (re.compile(r"^HT16K33"), "led_driver"),
+    (re.compile(r"^CH32"), "mcu"),
+    (re.compile(r"^TYPE-?C"), "connector"),
+    (re.compile(r"^ASMD"), "fuse"),
+)
+
+
+def decode_part_voltage(part: str):
+    """从料号编码解输出电压（V），解不出返回 None。"""
+    for pattern, fn in _VOLTAGE_PATTERNS:
+        m = pattern.search(part or "")
+        if m:
+            return fn(m)
+    return None
+
+
+def part_family(part: str):
+    """已知料号功能族，未知返回 None（不猜）。"""
+    for pattern, family in _PART_FAMILIES:
+        if pattern.search(part or ""):
+            return family
+    return None
+
 
 
 def _parse_quantity(text: str):
@@ -122,7 +170,7 @@ def validate_intent(payload: dict, refdes_whitelist: set, source_text: str = "")
             elif _norm_text(span) not in _norm_text(source_text):
                 errors.append(f"targets[{i}].source_span 不是变更单原文子串: {span!r}")
     if source_text:
-        mentioned = set(_REFDES_RE.findall(source_text)) & set(refdes_whitelist)
+        mentioned = mentioned_refdes(source_text, refdes_whitelist)
         missing = sorted(mentioned - target_refs)
         if missing:
             errors.append(f"变更单提及位号 {missing} 未出现在 targets 中（疑似漏抽取，阻断）")

@@ -255,6 +255,10 @@ def run_vendor(vendor: str, model: str, commit_sha: str) -> dict:
             version=attempts[-1]["model_version"] if attempts else model,
             category=actual if actual in ("param_change", "power_change", "interface_change", "part_substitute") else "other",
         )
+        # 模型意图进执行链（P0-1）：拒答/熔断/漏项时回执停手，
+        # 不得再出现「模型已拒答、回执却 READY」。
+        order.intent = gate["payload"] if isinstance(gate["payload"], dict) else {}
+        order.intent_gate_status = gate["status"]
         receipt = Sentinel(adapter=adapter).process(design, order, case=case_name)
         receipt.model_entry = {
             "vendor": vendor_label,

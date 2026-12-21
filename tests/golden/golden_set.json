@@ -1,555 +1,566 @@
 {
- "design_case": "case7_real_rev3_chain_lock",
- "param_annotations": {
-  "C6": {
-   "capacitance_nf": 1000
-  },
-  "C9": {
-   "capacitance_nf": 100
-  },
-  "C15": {
-   "capacitance_uf": 22
-  }
- },
- "annotation_note": "人工标注（2026-12-16）：依据 rev3-4layer 网表拓扑与器件功能逐条写明理由，标注者未看引擎输出；与扰动一致性基准分开报告。",
- "entries": [
-  {
-   "id": "G01",
-   "description": "R3 I2C1 SDA 上拉 4.7k→2.2k",
-   "change": {
-    "type": "param_change",
-    "ref": "R3",
-    "field": "resistance_ohm",
-    "old": 4700,
-    "new": 2200,
-    "affects_nets": [
-     "SDA1"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-I2C1"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": "READY",
-   "rationale": "SDA1 上拉直接决定 I2C1 上升沿"
-  },
-  {
-   "id": "G02",
-   "description": "R4 I2C1 SCL 上拉 4.7k→10k",
-   "change": {
-    "type": "param_change",
-    "ref": "R4",
-    "field": "resistance_ohm",
-    "old": 4700,
-    "new": 10000,
-    "affects_nets": [
-     "SCL1"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-I2C1"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "SCL1 上拉属 I2C1 结论"
-  },
-  {
-   "id": "G03",
-   "description": "R5 I2C2 SCL 上拉 4.7k→2.2k",
-   "change": {
-    "type": "param_change",
-    "ref": "R5",
-    "field": "resistance_ohm",
-    "old": 4700,
-    "new": 2200,
-    "affects_nets": [
-     "SCL2"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-I2C2"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "右半屏总线独立于左半屏"
-  },
-  {
-   "id": "G04",
-   "description": "R6 I2C2 SDA 上拉 4.7k→10k",
-   "change": {
-    "type": "param_change",
-    "ref": "R6",
-    "field": "resistance_ohm",
-    "old": 4700,
-    "new": 10000,
-    "affects_nets": [
-     "SDA2"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-I2C2"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "SDA2 上拉属 I2C2 结论"
-  },
-  {
-   "id": "G05",
-   "description": "C7 晶振负载电容 20→18pF",
-   "change": {
-    "type": "param_change",
-    "ref": "C7",
-    "field": "capacitance_pf",
-    "old": 20,
-    "new": 18,
-    "affects_nets": []
-   },
-   "expected_impacted_subset": [
-    "V-OSC"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "负载电容决定晶振频偏，OSC 网为时钟网"
-  },
-  {
-   "id": "G06",
-   "description": "C8 晶振负载电容 20→100pF",
-   "change": {
-    "type": "param_change",
-    "ref": "C8",
-    "field": "capacitance_pf",
-    "old": 20,
-    "new": 100,
-    "affects_nets": []
-   },
-   "expected_impacted_subset": [
-    "V-OSC"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "容值远超负载规格，晶振结论必须失效待复验"
-  },
-  {
-   "id": "G07",
-   "description": "R1 USB CC1 下拉 5.1k→10k",
-   "change": {
-    "type": "param_change",
-    "ref": "R1",
-    "field": "resistance_ohm",
-    "old": 5100,
-    "new": 10000,
-    "affects_nets": [
-     "CC1"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-USB-CC"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": "PENDING_SIGNOFF",
-   "rationale": "CC 下拉决定供电协商电流档位，超差须待签核"
-  },
-  {
-   "id": "G08",
-   "description": "R2 USB CC2 下拉 5.1k→4.7k",
-   "change": {
-    "type": "param_change",
-    "ref": "R2",
-    "field": "resistance_ohm",
-    "old": 5100,
-    "new": 4700,
-    "affects_nets": [
-     "CC2"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-USB-CC"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "CC2 与 CC1 同属 USB-CC 结论"
-  },
-  {
-   "id": "G09",
-   "description": "F1 保险丝换同型号",
-   "change": {
-    "type": "part_replace",
-    "ref": "F1",
-    "new_part": "ASMD1206-075",
-    "new_params": {
-     "hold_current_a": 0.75
+  "design_case": "case7_real_rev3_chain_lock",
+  "param_annotations": {
+    "C6": {
+      "capacitance_nf": 1000
     },
-    "affects_nets": [
-     "VBUS",
-     "5V"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-PWR-5V"
-   ],
-   "expected_blocked_by": [
-    "C-FUSE-F1"
-   ],
-   "expected_status": "BLOCKED_PENDING_SIGNOFF",
-   "rationale": "供电保护定版件，换料本身须签核"
-  },
-  {
-   "id": "G10",
-   "description": "J1 USB-C 连接器换同型号",
-   "change": {
-    "type": "part_replace",
-    "ref": "J1",
-    "new_part": "TYPE-C 16PIN 2MD(073)",
-    "new_params": {},
-    "affects_nets": [
-     "VBUS"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-USB-CC",
-    "V-MCU"
-   ],
-   "expected_blocked_by": [
-    "C-IF-J1"
-   ],
-   "expected_status": "BLOCKED_PENDING_SIGNOFF",
-   "rationale": "结构开孔与接口定版，换料须签核"
-  },
-  {
-   "id": "G11",
-   "description": "U4 稳压器 3.3V→5V 变体",
-   "change": {
-    "type": "part_replace",
-    "ref": "U4",
-    "new_part": "ME6211C50M5G-N",
-    "new_params": {
-     "voltage_v": 5.0
+    "C9": {
+      "capacitance_nf": 100
     },
-    "affects_nets": [
-     "3V3",
-     "5V"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-PWR-3V3",
-    "V-MCU"
-   ],
-   "expected_blocked_by": [
-    "C-PWR-3V3"
-   ],
-   "expected_status": "BLOCKED_PENDING_SIGNOFF",
-   "rationale": "3V3 轨锁定，主控供电规格不许动"
+    "C15": {
+      "capacitance_uf": 22
+    }
   },
-  {
-   "id": "G12",
-   "description": "C10 去耦 100nF→10nF（未声明影响面）",
-   "change": {
-    "type": "param_change",
-    "ref": "C10",
-    "field": "capacitance_nf",
-    "old": 100,
-    "new": 10,
-    "affects_nets": []
-   },
-   "expected_impacted_subset": [
-    "V-PWR-3V3",
-    "V-MCU"
-   ],
-   "expected_blocked_by": [
-    "C-PWR-3V3"
-   ],
-   "expected_status": "BLOCKED_PENDING_SIGNOFF",
-   "rationale": "去耦削弱波及 3V3 轨稳定性，间接触锁"
-  },
-  {
-   "id": "G13",
-   "description": "C6 稳压器输出电容 1000nF→100nF",
-   "change": {
-    "type": "param_change",
-    "ref": "C6",
-    "field": "capacitance_nf",
-    "old": 1000,
-    "new": 100,
-    "affects_nets": []
-   },
-   "expected_impacted_subset": [
-    "V-PWR-3V3"
-   ],
-   "expected_blocked_by": [
-    "C-PWR-3V3"
-   ],
-   "expected_status": "BLOCKED_PENDING_SIGNOFF",
-   "rationale": "LDO 输出电容影响环路稳定，属电源轨结论"
-  },
-  {
-   "id": "G14",
-   "description": "R8 BOOT0 下拉 10k→1k",
-   "change": {
-    "type": "param_change",
-    "ref": "R8",
-    "field": "resistance_ohm",
-    "old": 10000,
-    "new": 1000,
-    "affects_nets": [
-     "BOOT0"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-BOOT"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": "PENDING_SIGNOFF",
-   "rationale": "启动配置下拉超差，复验应失败待签核"
-  },
-  {
-   "id": "G15",
-   "description": "R9 BOOT1 下拉 10k→100k",
-   "change": {
-    "type": "param_change",
-    "ref": "R9",
-    "field": "resistance_ohm",
-    "old": 10000,
-    "new": 100000,
-    "affects_nets": [
-     "BOOT1"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-BOOT"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "BOOT1 与 BOOT0 同属启动配置结论"
-  },
-  {
-   "id": "G16",
-   "description": "SW3 功能键换同型号",
-   "change": {
-    "type": "part_replace",
-    "ref": "SW3",
-    "new_part": "TS-1088-AR02016",
-    "new_params": {
-     "pin_compatible": true
+  "annotation_note": "人工标注（2026-12-16）：依据 rev3-4layer 网表拓扑与器件功能逐条写明理由，标注者未看引擎输出；与扰动一致性基准分开报告。",
+  "entries": [
+    {
+      "id": "G01",
+      "description": "R3 I2C1 SDA 上拉 4.7k→2.2k",
+      "change": {
+        "type": "param_change",
+        "ref": "R3",
+        "field": "resistance_ohm",
+        "old": 4700,
+        "new": 2200,
+        "affects_nets": [
+          "SDA1"
+        ]
+      },
+      "expected_impacted_subset": [
+        "V-I2C1"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": "READY",
+      "rationale": "SDA1 上拉直接决定 I2C1 上升沿"
     },
-    "affects_nets": [
-     "KEY"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-KEY"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "按键接口结论依赖 SW3 引脚兼容"
-  },
-  {
-   "id": "G17",
-   "description": "U5 IMU 换同型号",
-   "change": {
-    "type": "part_replace",
-    "ref": "U5",
-    "new_part": "LSM6DS3TR-C",
-    "new_params": {
-     "pin_compatible": true
+    {
+      "id": "G02",
+      "description": "R4 I2C1 SCL 上拉 4.7k→10k",
+      "change": {
+        "type": "param_change",
+        "ref": "R4",
+        "field": "resistance_ohm",
+        "old": 4700,
+        "new": 10000,
+        "affects_nets": [
+          "SCL1"
+        ]
+      },
+      "expected_impacted_subset": [
+        "V-I2C1"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "SCL1 上拉属 I2C1 结论"
     },
-    "affects_nets": [
-     "IMU_SCK"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-IMU"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "IMU SPI 接口结论依赖 U5"
-  },
-  {
-   "id": "G18",
-   "description": "U2 左驱动换同型号",
-   "change": {
-    "type": "part_replace",
-    "ref": "U2",
-    "new_part": "HT16K33A-28SOP",
-    "new_params": {
-     "supply_v": 5.0
+    {
+      "id": "G03",
+      "description": "R5 I2C2 SCL 上拉 4.7k→2.2k",
+      "change": {
+        "type": "param_change",
+        "ref": "R5",
+        "field": "resistance_ohm",
+        "old": 4700,
+        "new": 2200,
+        "affects_nets": [
+          "SCL2"
+        ]
+      },
+      "expected_impacted_subset": [
+        "V-I2C2"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "右半屏总线独立于左半屏"
     },
-    "affects_nets": [
-     "5V"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-LED-L",
-    "V-PWR-5V",
-    "V-I2C1"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "左半屏驱动+I2C1 从机+5V 负载三结论同源"
-  },
-  {
-   "id": "G19",
-   "description": "U3 右驱动换同型号",
-   "change": {
-    "type": "part_replace",
-    "ref": "U3",
-    "new_part": "HT16K33A-28SOP",
-    "new_params": {
-     "supply_v": 5.0
+    {
+      "id": "G04",
+      "description": "R6 I2C2 SDA 上拉 4.7k→10k",
+      "change": {
+        "type": "param_change",
+        "ref": "R6",
+        "field": "resistance_ohm",
+        "old": 4700,
+        "new": 10000,
+        "affects_nets": [
+          "SDA2"
+        ]
+      },
+      "expected_impacted_subset": [
+        "V-I2C2"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "SDA2 上拉属 I2C2 结论"
     },
-    "affects_nets": [
-     "5V"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-LED-R",
-    "V-PWR-5V",
-    "V-I2C2"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "右半屏与左半屏对称"
-  },
-  {
-   "id": "G20",
-   "description": "R7 NRST 上拉 10k→4.7k",
-   "change": {
-    "type": "param_change",
-    "ref": "R7",
-    "field": "resistance_ohm",
-    "old": 10000,
-    "new": 4700,
-    "affects_nets": [
-     "NRST"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-KEY",
-    "V-MCU"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "复位网络同时属按键与主控接口结论"
-  },
-  {
-   "id": "G21",
-   "description": "C9 NRST 电容 100nF→10nF",
-   "change": {
-    "type": "param_change",
-    "ref": "C9",
-    "field": "capacitance_nf",
-    "old": 100,
-    "new": 10,
-    "affects_nets": []
-   },
-   "expected_impacted_subset": [
-    "V-KEY",
-    "V-MCU"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "复位延时电容属 NRST 结论"
-  },
-  {
-   "id": "G22",
-   "description": "Y1 晶振换同型号",
-   "change": {
-    "type": "part_replace",
-    "ref": "Y1",
-    "new_part": "X322512MSB4SI",
-    "new_params": {},
-    "affects_nets": [
-     "OSC_IN",
-     "OSC_OUT"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-OSC"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "晶振本体属 OSC 结论"
-  },
-  {
-   "id": "G23",
-   "description": "LED1 换同型号",
-   "change": {
-    "type": "part_replace",
-    "ref": "LED1",
-    "new_part": "LED-0603",
-    "new_params": {},
-    "affects_nets": [
-     "COL0",
-     "LROW0"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-LED-L"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "左矩阵行列网属 V-LED-L"
-  },
-  {
-   "id": "G24",
-   "description": "U1 主控换同型号",
-   "change": {
-    "type": "part_replace",
-    "ref": "U1",
-    "new_part": "CH32V203C8T6",
-    "new_params": {
-     "pin_compatible": true
+    {
+      "id": "G05",
+      "description": "C7 晶振负载电容 20→18pF",
+      "change": {
+        "type": "param_change",
+        "ref": "C7",
+        "field": "capacitance_pf",
+        "old": 20,
+        "new": 18,
+        "affects_nets": []
+      },
+      "expected_impacted_subset": [
+        "V-OSC"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "负载电容决定晶振频偏，OSC 网为时钟网"
     },
-    "affects_nets": [
-     "USB_DP"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-MCU",
-    "V-IMU"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "主控是 USB/SWD 与 IMU SPI 的共同端点"
-  },
-  {
-   "id": "G25",
-   "description": "C15 5V  bulk 电容 22uF→2.2uF",
-   "change": {
-    "type": "param_change",
-    "ref": "C15",
-    "field": "capacitance_uf",
-    "old": 22,
-    "new": 2.2,
-    "affects_nets": []
-   },
-   "expected_impacted_subset": [
-    "V-PWR-5V",
-    "V-LED-L",
-    "V-LED-R"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "5V 轨 bulk 去耦削弱波及双驱动供电"
-  },
-  {
-   "id": "G26",
-   "description": "J2 调试排针换同型号",
-   "change": {
-    "type": "part_replace",
-    "ref": "J2",
-    "new_part": "HX PZ2.54-1x4P ZZ",
-    "new_params": {},
-    "affects_nets": [
-     "SWDIO",
-     "SWCLK"
-    ]
-   },
-   "expected_impacted_subset": [
-    "V-MCU"
-   ],
-   "expected_blocked_by": [],
-   "expected_status": null,
-   "rationale": "SWD 接口属主控接口结论"
-  }
- ]
+    {
+      "id": "G06",
+      "description": "C8 晶振负载电容 20→100pF",
+      "change": {
+        "type": "param_change",
+        "ref": "C8",
+        "field": "capacitance_pf",
+        "old": 20,
+        "new": 100,
+        "affects_nets": []
+      },
+      "expected_impacted_subset": [
+        "V-OSC"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "容值远超负载规格，晶振结论必须失效待复验"
+    },
+    {
+      "id": "G07",
+      "description": "R1 USB CC1 下拉 5.1k→10k",
+      "change": {
+        "type": "param_change",
+        "ref": "R1",
+        "field": "resistance_ohm",
+        "old": 5100,
+        "new": 10000,
+        "affects_nets": [
+          "CC1"
+        ]
+      },
+      "expected_impacted_subset": [
+        "V-USB-CC"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": "PENDING_SIGNOFF",
+      "rationale": "CC 下拉决定供电协商电流档位，超差须待签核"
+    },
+    {
+      "id": "G08",
+      "description": "R2 USB CC2 下拉 5.1k→4.7k",
+      "change": {
+        "type": "param_change",
+        "ref": "R2",
+        "field": "resistance_ohm",
+        "old": 5100,
+        "new": 4700,
+        "affects_nets": [
+          "CC2"
+        ]
+      },
+      "expected_impacted_subset": [
+        "V-USB-CC"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "CC2 与 CC1 同属 USB-CC 结论"
+    },
+    {
+      "id": "G09",
+      "description": "F1 保险丝换同型号",
+      "change": {
+        "type": "part_replace",
+        "ref": "F1",
+        "new_part": "ASMD1206-075",
+        "new_params": {
+          "hold_current_a": 0.75
+        },
+        "affects_nets": [
+          "VBUS",
+          "5V"
+        ],
+        "new_footprint": "e6e781873e06f31b"
+      },
+      "expected_impacted_subset": [
+        "V-PWR-5V"
+      ],
+      "expected_blocked_by": [
+        "C-FUSE-F1"
+      ],
+      "expected_status": "BLOCKED_PENDING_SIGNOFF",
+      "rationale": "供电保护定版件，换料本身须签核"
+    },
+    {
+      "id": "G10",
+      "description": "J1 USB-C 连接器换同型号",
+      "change": {
+        "type": "part_replace",
+        "ref": "J1",
+        "new_part": "TYPE-C 16PIN 2MD(073)",
+        "new_params": {},
+        "affects_nets": [
+          "VBUS"
+        ],
+        "new_footprint": "a51e1d06e8ae25e1"
+      },
+      "expected_impacted_subset": [
+        "V-USB-CC",
+        "V-MCU"
+      ],
+      "expected_blocked_by": [
+        "C-IF-J1"
+      ],
+      "expected_status": "BLOCKED_PENDING_SIGNOFF",
+      "rationale": "结构开孔与接口定版，换料须签核"
+    },
+    {
+      "id": "G11",
+      "description": "U4 稳压器 3.3V→5V 变体",
+      "change": {
+        "type": "part_replace",
+        "ref": "U4",
+        "new_part": "ME6211C50M5G-N",
+        "new_params": {
+          "voltage_v": 5.0
+        },
+        "affects_nets": [
+          "3V3",
+          "5V"
+        ],
+        "new_footprint": "6e1f411db5d5b2d4"
+      },
+      "expected_impacted_subset": [
+        "V-PWR-3V3",
+        "V-MCU"
+      ],
+      "expected_blocked_by": [
+        "C-PWR-3V3"
+      ],
+      "expected_status": "BLOCKED_PENDING_SIGNOFF",
+      "rationale": "3V3 轨锁定，主控供电规格不许动"
+    },
+    {
+      "id": "G12",
+      "description": "C10 去耦 100nF→10nF（未声明影响面）",
+      "change": {
+        "type": "param_change",
+        "ref": "C10",
+        "field": "capacitance_nf",
+        "old": 100,
+        "new": 10,
+        "affects_nets": []
+      },
+      "expected_impacted_subset": [
+        "V-PWR-3V3",
+        "V-MCU"
+      ],
+      "expected_blocked_by": [
+        "C-PWR-3V3"
+      ],
+      "expected_status": "BLOCKED_PENDING_SIGNOFF",
+      "rationale": "去耦削弱波及 3V3 轨稳定性，间接触锁"
+    },
+    {
+      "id": "G13",
+      "description": "C6 稳压器输出电容 1000nF→100nF",
+      "change": {
+        "type": "param_change",
+        "ref": "C6",
+        "field": "capacitance_nf",
+        "old": 1000,
+        "new": 100,
+        "affects_nets": []
+      },
+      "expected_impacted_subset": [
+        "V-PWR-3V3"
+      ],
+      "expected_blocked_by": [
+        "C-PWR-3V3"
+      ],
+      "expected_status": "BLOCKED_PENDING_SIGNOFF",
+      "rationale": "LDO 输出电容影响环路稳定，属电源轨结论"
+    },
+    {
+      "id": "G14",
+      "description": "R8 BOOT0 下拉 10k→1k",
+      "change": {
+        "type": "param_change",
+        "ref": "R8",
+        "field": "resistance_ohm",
+        "old": 10000,
+        "new": 1000,
+        "affects_nets": [
+          "BOOT0"
+        ]
+      },
+      "expected_impacted_subset": [
+        "V-BOOT"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": "PENDING_SIGNOFF",
+      "rationale": "启动配置下拉超差，复验应失败待签核"
+    },
+    {
+      "id": "G15",
+      "description": "R9 BOOT1 下拉 10k→100k",
+      "change": {
+        "type": "param_change",
+        "ref": "R9",
+        "field": "resistance_ohm",
+        "old": 10000,
+        "new": 100000,
+        "affects_nets": [
+          "BOOT1"
+        ]
+      },
+      "expected_impacted_subset": [
+        "V-BOOT"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "BOOT1 与 BOOT0 同属启动配置结论"
+    },
+    {
+      "id": "G16",
+      "description": "SW3 功能键换同型号",
+      "change": {
+        "type": "part_replace",
+        "ref": "SW3",
+        "new_part": "TS-1088-AR02016",
+        "new_params": {
+          "pin_compatible": true
+        },
+        "affects_nets": [
+          "KEY"
+        ],
+        "new_footprint": "7e13c49e03807aa0"
+      },
+      "expected_impacted_subset": [
+        "V-KEY"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "按键接口结论依赖 SW3 引脚兼容"
+    },
+    {
+      "id": "G17",
+      "description": "U5 IMU 换同型号",
+      "change": {
+        "type": "part_replace",
+        "ref": "U5",
+        "new_part": "LSM6DS3TR-C",
+        "new_params": {
+          "pin_compatible": true
+        },
+        "affects_nets": [
+          "IMU_SCK"
+        ],
+        "new_footprint": "95ec05b356bf5c69"
+      },
+      "expected_impacted_subset": [
+        "V-IMU"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "IMU SPI 接口结论依赖 U5"
+    },
+    {
+      "id": "G18",
+      "description": "U2 左驱动换同型号",
+      "change": {
+        "type": "part_replace",
+        "ref": "U2",
+        "new_part": "HT16K33A-28SOP",
+        "new_params": {
+          "supply_v": 5.0
+        },
+        "affects_nets": [
+          "5V"
+        ],
+        "new_footprint": "f9333ac22ad61034"
+      },
+      "expected_impacted_subset": [
+        "V-LED-L",
+        "V-PWR-5V",
+        "V-I2C1"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "左半屏驱动+I2C1 从机+5V 负载三结论同源"
+    },
+    {
+      "id": "G19",
+      "description": "U3 右驱动换同型号",
+      "change": {
+        "type": "part_replace",
+        "ref": "U3",
+        "new_part": "HT16K33A-28SOP",
+        "new_params": {
+          "supply_v": 5.0
+        },
+        "affects_nets": [
+          "5V"
+        ],
+        "new_footprint": "f9333ac22ad61034"
+      },
+      "expected_impacted_subset": [
+        "V-LED-R",
+        "V-PWR-5V",
+        "V-I2C2"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "右半屏与左半屏对称"
+    },
+    {
+      "id": "G20",
+      "description": "R7 NRST 上拉 10k→4.7k",
+      "change": {
+        "type": "param_change",
+        "ref": "R7",
+        "field": "resistance_ohm",
+        "old": 10000,
+        "new": 4700,
+        "affects_nets": [
+          "NRST"
+        ]
+      },
+      "expected_impacted_subset": [
+        "V-KEY",
+        "V-MCU"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "复位网络同时属按键与主控接口结论"
+    },
+    {
+      "id": "G21",
+      "description": "C9 NRST 电容 100nF→10nF",
+      "change": {
+        "type": "param_change",
+        "ref": "C9",
+        "field": "capacitance_nf",
+        "old": 100,
+        "new": 10,
+        "affects_nets": []
+      },
+      "expected_impacted_subset": [
+        "V-KEY",
+        "V-MCU"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "复位延时电容属 NRST 结论"
+    },
+    {
+      "id": "G22",
+      "description": "Y1 晶振换同型号",
+      "change": {
+        "type": "part_replace",
+        "ref": "Y1",
+        "new_part": "X322512MSB4SI",
+        "new_params": {},
+        "affects_nets": [
+          "OSC_IN",
+          "OSC_OUT"
+        ],
+        "new_footprint": "88af278905c953e1"
+      },
+      "expected_impacted_subset": [
+        "V-OSC"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "晶振本体属 OSC 结论"
+    },
+    {
+      "id": "G23",
+      "description": "LED1 换同型号",
+      "change": {
+        "type": "part_replace",
+        "ref": "LED1",
+        "new_part": "LED-0603",
+        "new_params": {},
+        "affects_nets": [
+          "COL0",
+          "LROW0"
+        ],
+        "new_footprint": "bcc844c57db8242d"
+      },
+      "expected_impacted_subset": [
+        "V-LED-L"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "左矩阵行列网属 V-LED-L"
+    },
+    {
+      "id": "G24",
+      "description": "U1 主控换同型号",
+      "change": {
+        "type": "part_replace",
+        "ref": "U1",
+        "new_part": "CH32V203C8T6",
+        "new_params": {
+          "pin_compatible": true
+        },
+        "affects_nets": [
+          "USB_DP"
+        ],
+        "new_footprint": "f3115d51c8c57bba"
+      },
+      "expected_impacted_subset": [
+        "V-MCU",
+        "V-IMU"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "主控是 USB/SWD 与 IMU SPI 的共同端点"
+    },
+    {
+      "id": "G25",
+      "description": "C15 5V  bulk 电容 22uF→2.2uF",
+      "change": {
+        "type": "param_change",
+        "ref": "C15",
+        "field": "capacitance_uf",
+        "old": 22,
+        "new": 2.2,
+        "affects_nets": []
+      },
+      "expected_impacted_subset": [
+        "V-PWR-5V",
+        "V-LED-L",
+        "V-LED-R"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "5V 轨 bulk 去耦削弱波及双驱动供电"
+    },
+    {
+      "id": "G26",
+      "description": "J2 调试排针换同型号",
+      "change": {
+        "type": "part_replace",
+        "ref": "J2",
+        "new_part": "HX PZ2.54-1x4P ZZ",
+        "new_params": {},
+        "affects_nets": [
+          "SWDIO",
+          "SWCLK"
+        ],
+        "new_footprint": "11d0bb325a5f31fe"
+      },
+      "expected_impacted_subset": [
+        "V-MCU"
+      ],
+      "expected_blocked_by": [],
+      "expected_status": null,
+      "rationale": "SWD 接口属主控接口结论"
+    }
+  ]
 }

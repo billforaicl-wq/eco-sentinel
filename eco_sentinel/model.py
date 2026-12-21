@@ -157,9 +157,22 @@ class Change:
     affects_nets: list = field(default_factory=list)
     new_footprint: str = ""  # part_replace 时新封装（与原封装不同触发 footprint_mismatch 锁门）
     new_position: dict = field(default_factory=dict)  # 挪位后的中心坐标/层/包围盒
+    extra_keys: list = field(default_factory=list)  # 白名单外未知字段（校验拒绝，不静默丢弃）
+
+    # 按变更类型的字段白名单（Claude 终审 P0-4）：白名单外键一律拒绝，
+    # 防夹带 new_part/new_footprint 或键名写错被静默丢弃后误放行。
+    _ALLOWED = {
+        "param_change": {"type", "ref", "field", "old", "new", "new_cost",
+                         "affects_nets", "new_position"},
+        "part_replace": {"type", "ref", "old", "new_part", "new_cost", "new_params",
+                         "affects_nets", "new_footprint", "new_position"},
+        "net_change": {"type", "ref", "old", "new_params", "affects_nets",
+                       "new_position"},
+    }
 
     @classmethod
     def from_dict(cls, d: dict) -> "Change":
+        allowed = cls._ALLOWED.get(d.get("type"), {"type", "ref"})
         return cls(
             type=d["type"],
             ref=d["ref"],
@@ -172,6 +185,7 @@ class Change:
             affects_nets=list(d.get("affects_nets", [])),
             new_footprint=d.get("new_footprint", ""),
             new_position=dict(d.get("new_position", {})),
+            extra_keys=sorted(set(d) - allowed),
         )
 
 
@@ -196,6 +210,11 @@ class ChangeOrder:
     description: str
     changes: list = field(default_factory=list)
     waivers: list = field(default_factory=list)
+    # 模型结构化意图（进执行链对账，Claude 终审 P0-1）：拒答/熔断/漏项
+    # 一律停手，不得出现「模型已拒答、回执却 READY」。
+    intent: dict = field(default_factory=dict)
+    intent_gate_status: str = ""  # OK | SCHEMA_REJECTED | ""（无模型意图）
+    extra_keys: list = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, d: dict) -> "ChangeOrder":
@@ -204,6 +223,10 @@ class ChangeOrder:
             description=d.get("description", ""),
             changes=[Change.from_dict(c) for c in d.get("changes", [])],
             waivers=[Waiver.from_dict(w) for w in d.get("waivers", [])],
+            intent=dict(d.get("intent", {})),
+            intent_gate_status=d.get("intent_gate_status", ""),
+            extra_keys=sorted(set(d) - {"id", "description", "changes", "waivers",
+                                        "intent", "intent_gate_status"}),
         )
 
     def waiver_for(self, target: str) -> Waiver | None:

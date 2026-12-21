@@ -7,9 +7,12 @@
 """
 from __future__ import annotations
 
+import math
 from dataclasses import asdict
 
-from .adapters import ModelAdapter, RuleEngineAdapter
+from .adapters import (ModelAdapter, RuleEngineAdapter, _parse_quantity,
+                       decode_part_voltage, mentioned_refdes, part_family,
+                       validate_intent)
 from .constraints import find_touches, make_signoff_sheet
 from .graph import compute_impact
 from .model import ChangeOrder, Design, Verification
@@ -108,6 +111,106 @@ def _critical_params(design: Design) -> dict:
     return crit
 
 
+# 参数物理范围（Claude 终审 P0-8）：负值/无穷/离谱量级一律失败关闭，
+# 不许算出负电流还判合格。键为参数名，值为 (下限, 上限, 下限是否可取)。
+_PARAM_RANGES = {
+    "resistance_ohm": (0.0, 1e9, True),
+    "dcr_ohm": (0.0, 1e6, True),
+    "capacitance_pf": (0.0, 1e9, False),
+    "capacitance_nf": (0.0, 1e9, False),
+    "capacitance_uf": (0.0, 1e9, False),
+    "voltage_v": (0.0, 60.0, False),
+    "vout": (0.0, 60.0, False),
+    "vin": (0.0, 60.0, False),
+    "supply_v": (0.0, 60.0, False),
+    "vf": (0.0, 10.0, False),
+    "frequency_hz": (0.0, 1e10, False),
+    "hold_current_a": (0.0, 100.0, False),
+}
+_VOLTAGE_PARAMS = {"voltage_v", "vout", "supply_v"}
+_KNOWN_PARAMS = set(_PARAM_RANGES) | {"pin_compatible"}
+
+
+def _value_errors(ref: str, key: str, val, existing=None) -> list:
+    """单参数值类型+物理范围校验（bool 不算数值，字符串不冒充数值）。"""
+    if key == "pin_compatible" or isinstance(existing, bool):
+        if not isinstance(val, bool):
+            return [f"{ref}.{key} 须为布尔值，实际 {val!r}，拒绝执行"]
+        return []
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return [f"{ref}.{key} 须为数值，实际 {val!r}（类型混淆），拒绝执行"]
+    if not math.isfinite(val):
+        return [f"{ref}.{key}={val} 非有限数值，拒绝执行"]
+    rng = _PARAM_RANGES.get(key)
+    if rng:
+        lo, hi, lo_ok = rng
+        if val > hi or val < lo or (val == lo and not lo_ok):
+            return [f"{ref}.{key}={val} 超出物理范围 ({lo}, {hi}]，拒绝执行"]
+    return []
+
+
+def _intent_errors(design: Design, order: ChangeOrder) -> list:
+    """模型意图进执行链对账（P0-1）：拒答/熔断/漏项/值不一致即停手。"""
+    errors = []
+    refs = {c.ref for c in design.components}
+    change_refs = {c.ref for c in order.changes}
+    # 描述提及位号与变更条目对账（无模型意图时也做确定性对账）
+    mentioned = mentioned_refdes(order.description, refs)
+    missing_desc = sorted(mentioned - change_refs)
+    if missing_desc:
+        errors.append(
+            f"变更描述提及位号 {missing_desc} 未出现在变更条目中"
+            "（描述与条目不一致，疑似漏项），拒绝执行待签核")
+    if order.intent_gate_status == "SCHEMA_REJECTED":
+        errors.append("模型意图输出门熔断（SCHEMA_REJECTED），转人工待签核")
+        return errors
+    if not order.intent:
+        return errors
+    gate_errors = validate_intent(order.intent, refs, source_text=order.description)
+    if gate_errors:
+        errors.extend(f"模型意图未过输出门：{e}" for e in gate_errors)
+        return errors
+    if order.intent.get("intent_type") == "INSUFFICIENT_EVIDENCE":
+        errors.append("模型判定信息不足拒答（INSUFFICIENT_EVIDENCE），"
+                      "回执不得 READY，转人工待签核")
+        return errors
+    targets = order.intent.get("targets", [])
+    target_refs = {t["refdes"] for t in targets}
+    if target_refs != change_refs:
+        errors.append(
+            f"模型意图 targets {sorted(target_refs)} 与变更条目位号 "
+            f"{sorted(change_refs)} 不一致（漏项/多项），拒绝执行待签核")
+        return errors
+    # 逐 target 新值对账：意图说改到多少，条目必须改到多少
+    scale = {"capacitance_pf": 1e-12, "capacitance_nf": 1e-9, "capacitance_uf": 1e-6}
+    for t in targets:
+        ref, attr, to_val = t["refdes"], t.get("attribute"), t.get("to_val", "")
+        chs = [c for c in order.changes if c.ref == ref]
+        if attr == "mpn":
+            if not any(c.type == "part_replace" and c.new_part == to_val for c in chs):
+                errors.append(f"模型意图 {ref} 换料 {to_val!r} 与变更条目不一致，拒绝执行")
+        elif attr == "footprint":
+            if not any(c.new_footprint == to_val for c in chs):
+                errors.append(f"模型意图 {ref} 封装 {to_val!r} 与变更条目不一致，拒绝执行")
+        elif attr in ("value", "voltage"):
+            qty = _parse_quantity(to_val)
+            matched = False
+            for c in chs:
+                candidates = []
+                if c.type == "param_change" and c.param:
+                    candidates.append((c.param, c.new))
+                candidates.extend(c.new_params.items())
+                for key, val in candidates:
+                    if isinstance(val, (int, float)) and not isinstance(val, bool):
+                        expected = qty / scale[key] if key in scale else qty
+                        if qty is not None and abs(val - expected) <= max(1e-9, abs(expected) * 1e-6):
+                            matched = True
+            if not matched:
+                errors.append(
+                    f"模型意图 {ref} 新值 {to_val!r} 与变更条目新值不一致，拒绝执行")
+    return errors
+
+
 def validate_order(design: Design, order: ChangeOrder) -> list:
     """变更单合法性校验（失败关闭，2026-12-16 Claude 复盘 P0-1/4）。
 
@@ -115,6 +218,9 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
     缺证据时旧参数不得沿用判定）一律拒绝执行，进待签核。
     """
     errors: list[str] = []
+    if order.extra_keys:
+        errors.append(f"变更单含未知字段 {order.extra_keys}（白名单拒绝），拒绝执行")
+    errors.extend(_intent_errors(design, order))
     if not order.changes:
         errors.append("空变更单：无任何变更条目，拒绝执行")
         return errors
@@ -122,6 +228,22 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
     net_names = {n.name for n in design.nets}
     crit = _critical_params(design)
     for ch in order.changes:
+        if ch.extra_keys:
+            errors.append(
+                f"{ch.ref} {ch.type} 含白名单外字段 {ch.extra_keys}"
+                "（夹带或键名写错，不静默丢弃），拒绝执行")
+        if ch.new_cost is not None:
+            if isinstance(ch.new_cost, bool) or not isinstance(ch.new_cost, (int, float)) \
+                    or not math.isfinite(ch.new_cost) or ch.new_cost < 0:
+                errors.append(f"{ch.ref} new_cost={ch.new_cost!r} 非法（须有限非负数值），拒绝执行")
+        for key, val in ch.new_params.items():
+            known = key in _KNOWN_PARAMS or (
+                ch.ref in refs and key in design.component(ch.ref).params)
+            if not known:
+                errors.append(f"{ch.ref} new_params 含未知参数 {key!r}，拒绝执行")
+            else:
+                existing = design.component(ch.ref).params.get(key) if ch.ref in refs else None
+                errors.extend(_value_errors(ch.ref, key, val, existing))
         if ch.ref not in refs:
             errors.append(f"未知器件位号 {ch.ref!r}，拒绝执行")
             continue
@@ -137,6 +259,9 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
                     )
                 elif ch.new is None:
                     errors.append(f"{ch.ref}.{ch.param} 未给出新值，拒绝执行")
+                else:
+                    errors.extend(_value_errors(ch.ref, ch.param, ch.new,
+                                                comp.params.get(ch.param)))
             elif ch.new_cost is None:
                 errors.append(f"{ch.ref} param_change 未指明参数也未改成本，拒绝执行")
         elif ch.type == "part_replace":
@@ -148,6 +273,29 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
                     f"{ch.ref} 换料 {ch.new_part or '?'} 未申报关键参数 {sorted(missing)}"
                     "（新料参数缺证据，旧值不得沿用），拒绝执行待签核"
                 )
+            if not ch.new_footprint:
+                errors.append(
+                    f"{ch.ref} 换料未申报 new_footprint（封装须显式申报，"
+                    "同封装也要写明），拒绝执行待签核")
+            # 料号解码对账（P0-3）：自报电压与料号编码冲突即停；
+            # 电压类关键参数解不出编码即待签核，不许自证。
+            decoded_v = decode_part_voltage(ch.new_part)
+            declared_v = [ch.new_params[k] for k in _VOLTAGE_PARAMS if k in ch.new_params]
+            if decoded_v is not None:
+                for val in declared_v:
+                    if isinstance(val, (int, float)) and abs(val - decoded_v) > 1e-9:
+                        errors.append(
+                            f"{ch.ref} 换料 {ch.new_part} 料号解码电压 {decoded_v}V "
+                            f"与自报 {val}V 冲突（参数自证），拒绝执行待签核")
+            elif crit.get(ch.ref, set()) & _VOLTAGE_PARAMS and ch.new_part != comp.part:
+                errors.append(
+                    f"{ch.ref} 换料 {ch.new_part} 料号解码表查不到输出电压"
+                    "（关键参数无独立证据），拒绝执行待签核")
+            fam_new, fam_old = part_family(ch.new_part), part_family(comp.part)
+            if fam_new and fam_old and fam_new != fam_old:
+                errors.append(
+                    f"{ch.ref} 换料功能族不一致：原 {comp.part}（{fam_old}）"
+                    f"-> {ch.new_part}（{fam_new}），拒绝执行待签核")
         elif ch.type == "net_change":
             if not ch.new_params:
                 errors.append(f"{ch.ref} net_change 未给出任何参数变更，拒绝执行")

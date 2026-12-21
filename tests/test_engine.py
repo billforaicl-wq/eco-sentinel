@@ -162,7 +162,7 @@ class TestFailClosed(unittest.TestCase):
         r = self._run({"id": "FC-2", "description": "改 5V",
                        "changes": [
                            {"type": "part_replace", "ref": "U2", "new_part": "AMS1117-5.0",
-                            "new_params": {"vout": 5.0}},
+                            "new_params": {"vout": 5.0}, "new_footprint": "SOT-223"},
                            {"type": "param_change", "ref": "R3", "field": "resistance_ohm",
                             "old": 330, "new": 250, "affects_nets": ["LED_A"]}],
                        "waivers": [{"target": "C-PWR-01", "approver": "张三", "reason": "测试"}]})
