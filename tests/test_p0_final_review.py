@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Claude 架构终审（2026-12-21）保底六组 P0 回归测试。
+"""Claude 架构终审（2026-12-21）九组 P0 回归测试。
 
-红灯来源：p0_red_tests-20261221.py（32 条全红）中本轮保底组
-第 1/2/3/4/8/9 组共 20 条 + case7 误拦方向判断。
-第 5/6/7 组（网名锁/账本校验/豁免自签）不在本轮，仍为已知红灯。
+红灯来源：p0_red_tests-20261221.py（32 条全红）。保底六组
+第 1/2/3/4/8/9 组先行，第 5/6/7 组（网名锁/账本校验/豁免自签）
+随后补齐；case7 误拦方向判断一并回归。
 
 用法（仓库根目录）: python3 -m unittest tests.test_p0_final_review -v
 """
@@ -36,11 +36,11 @@ def pr(ref, part, **k):
     return dict(type="part_replace", ref=ref, new_part=part, **k)
 
 
-def run(design_d, changes, desc="", intent=None, mut=None):
+def run(design_d, changes, desc="", intent=None, mut=None, waivers=None):
     d = copy.deepcopy(design_d)
     if mut:
         mut(d)
-    order_d = {"id": "P0", "description": desc, "changes": changes, "waivers": []}
+    order_d = {"id": "P0", "description": desc, "changes": changes, "waivers": waivers or []}
     if intent is not None:
         order_d["intent"] = intent
     return Sentinel().process(Design.from_dict(d), ChangeOrder.from_dict(order_d), case="p0")
@@ -231,6 +231,109 @@ class TestCase7Direction(unittest.TestCase):
         r = run(REV3, [pc("C10", "capacitance_nf", 10)], desc="C10 去耦改 10nF")
         self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF")
         self.assertFalse(r.applied)
+
+
+def _con(d, cid):
+    return next(c for c in d["constraints"] if c["id"] == cid)
+
+
+def _rename_3v3(new):
+    def f(d):
+        for n in d["nets"]:
+            if n["name"] == "3V3":
+                n["name"] = new
+        for v in d["verifications"]:
+            nets = v["depends_on"].get("nets", [])
+            v["depends_on"]["nets"] = [new if x == "3V3" else x for x in nets]
+    return f
+
+
+class TestP05NetNameLock(NoPassMixin, unittest.TestCase):
+    """第5组：锁靠网名正则 —— 改名后间接触锁本体仍须触发（BLOCKED）。"""
+
+    def test_renamed_rail_still_chain_locks(self):
+        for name in ("+3.3V", "3.3V", "P3V3", "SYS_3V3", "VDD33", "VDDA"):
+            with self.subTest(name=name):
+                r = run(REV3, [pc("C10", "capacitance_nf", 10)],
+                        desc="C10 去耦改 10nF", mut=_rename_3v3(name))
+                self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF", r.to_dict())
+                self.assertFalse(r.applied)
+                blocked = {b["constraint_id"]
+                           for b in (r.signoff_sheet or {}).get("blocked_by", [])}
+                self.assertIn("C-PWR-3V3", blocked)
+
+    def test_input_side_cap_not_chain_locked(self):
+        """5V 输入侧 bulk 电容减小不连坐 3V3 锁（黄金集 G25 口径）。"""
+        r = run(REV3, [pc("C15", "capacitance_uf", 2.2)],
+                desc="C15 5V bulk 电容改 2.2uF")
+        self.assertNotEqual(r.status, "BLOCKED_PENDING_SIGNOFF", r.to_dict())
+
+
+class TestP06LedgerValidation(NoPassMixin, unittest.TestCase):
+    """第6组：约束账本自身校验 —— 非法账本失败关闭、锁定件位移拦截。"""
+
+    def test_level_uppercase_rejected(self):
+        r = run(REV3, [pc("C10", "capacitance_nf", 10)], desc="C10 去耦改 10nF",
+                mut=lambda d: _con(d, "C-PWR-3V3").update(level="LOCKED"))
+        self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF", r.to_dict())
+        self.assertFalse(r.applied)
+
+    def test_missing_level_blocks_lock_bypass(self):
+        r = run(DEMO, [pc("U2", "vout", 5.0)], desc="U2 输出改 5V",
+                mut=lambda d: _con(d, "C-PWR-01").pop("level"))
+        self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF", r.to_dict())
+        self.assertFalse(r.applied)
+
+    def test_locked_param_typo_blocks(self):
+        r = run(DEMO, [pc("U2", "vout", 5.0)], desc="U2 输出改 5V",
+                mut=lambda d: _con(d, "C-PWR-01")["rule"].update(param="vuot"))
+        self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF", r.to_dict())
+        self.assertFalse(r.applied)
+
+    def test_part_locked_move_blocked(self):
+        pos = dict(x_mm=50, y_mm=50, layer="top", w_mm=9, h_mm=7)
+        r = run(REV3, [pc("J1", "", None, new_cost=0, new_position=pos)],
+                desc="J1 连接器挪位")
+        self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF", r.to_dict())
+        self.assertFalse(r.applied)
+
+    def test_keepout_without_position_unevaluable_blocks(self):
+        pos = dict(x_mm=50, y_mm=50, layer="top", w_mm=9, h_mm=7)
+        def mut(d):
+            d["constraints"].append(dict(
+                id="C-KEEP", level="locked",
+                rule=dict(type="keepout", ref="J1", radius_mm=2)))
+        r = run(REV3, [pc("U4", "", None, new_cost=0, new_position=pos)],
+                desc="U4 挪位", mut=mut)
+        self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF", r.to_dict())
+        self.assertFalse(r.applied)
+
+
+class TestP07WaiverSelfSign(NoPassMixin, unittest.TestCase):
+    """第7组：豁免自签 —— approver 须在人工名单内，AI 自签无效。"""
+
+    def _fuse_change(self):
+        fp = next(c["footprint"] for c in REV3["components"] if c["ref"] == "F1")
+        return [pr("F1", "0R-JUMPER", new_params={"hold_current_a": 99},
+                   new_footprint=fp)]
+
+    def test_ai_approver_does_not_unblock(self):
+        r = run(REV3, self._fuse_change(), desc="F1 保险丝换 0R 跳线",
+                waivers=[dict(target="C-FUSE-F1", approver="AI", reason="ok")])
+        self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF", r.to_dict())
+        self.assertFalse(r.applied)
+
+    def test_unlisted_approver_does_not_unblock(self):
+        r = run(REV3, self._fuse_change(), desc="F1 保险丝换 0R 跳线",
+                waivers=[dict(target="C-FUSE-F1", approver="路人甲", reason="ok")])
+        self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF", r.to_dict())
+        self.assertFalse(r.applied)
+
+    def test_listed_human_approver_unblocks(self):
+        r = run(REV3, self._fuse_change(), desc="F1 保险丝换 0R 跳线",
+                waivers=[dict(target="C-FUSE-F1", approver="Bill",
+                              reason="人工批准测试豁免路径")])
+        self.assertNotEqual(r.status, "BLOCKED_PENDING_SIGNOFF", r.to_dict())
 
 
 if __name__ == "__main__":
