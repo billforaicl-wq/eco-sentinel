@@ -63,6 +63,9 @@ python3 demo/demo.py
 | `case2_locked_blocked` | 把 3.3V 稳压换成 5V 变体（触碰锁定约束「3V3 电源轨」） | Agent 停手出签核单，工程未修改，状态 `BLOCKED_PENDING_SIGNOFF`，方程 3 = 0 + 3 + 0（电源二跳波及 USB 台架项） |
 | `case3_waiver_path` | 换同封装 USB-C 连接器（触碰锁定约束），USB 枚举验证需实物台架，人工豁免并记录理由 | 按豁免放行，状态 `READY_WITH_WAIVER`，方程 1 = 0 + 0 + 1 |
 | `case4_eol_substitute` | 稳压器停产，换引脚兼容替代件并复验成本上限 | 影响 3 项验证（电源轨、LED 电流、BOM 成本），复验全过，状态 `READY`，方程 3 = 3 + 0 + 0 |
+| `case5_real_rev3_locked` | 真实工程 rev3：U4 稳压器换 5V 变体 ME6211C50（触碰锁定约束 C-PWR-3V3） | 停手出签核单、改版未执行，状态 `BLOCKED_PENDING_SIGNOFF`，方程 12 = 0 + 12 + 0 |
+| `case6_real_rev3_reverify` | 真实工程 rev3：I2C1 上拉 R3/R4 换料 4.7kΩ→2.2kΩ（0402WGF2201TCE 成对换料） | 影响 5/13 项增量复验全过，状态 `READY`，方程 5 = 5 + 0 + 0 |
+| `case7_real_rev3_chain_lock` | 真实工程 rev3：C10 去耦电容 100nF→10nF（表面无害、间接触锁 3V3 轨） | 二跳间接触锁停手待签核，状态 `BLOCKED_PENDING_SIGNOFF`，方程 10 = 0 + 10 + 0 |
 
 每个案例目录含 `design.json`（输入设计）、`change.json`（变更单）、`expected.json`（期望回执要点）。`tests/run_all.py` 会逐项断言并打印回执摘要。
 

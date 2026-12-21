@@ -188,7 +188,8 @@ VENDORS = {
 
 
 class _FixedAdapter(ModelAdapter):
-    """把模型归类结果喂给引擎出回执；引擎判定不依赖归类，仅台账比对用。"""
+    """把模型归类结果喂给引擎出回执；意图已进执行链对账（拒答/
+    漏项/值不一致停手），归类仅作台账预测列。"""
 
     def __init__(self, name: str, version: str, category: str):
         self.name = name
@@ -199,12 +200,39 @@ class _FixedAdapter(ModelAdapter):
         return Classification(category=self._category, confidence=0.0, rationale="模型意图归类")
 
 
-def run_vendor(vendor: str, model: str, commit_sha: str) -> dict:
+def _write_archive(out: Path, archive: dict) -> None:
+    archive["hits"] = sum(1 for r in archive["cases"] if r["hit"])
+    archive["archive_sha256"] = hashlib.sha256(
+        json.dumps({k: v for k, v in archive.items() if k != "archive_sha256"},
+                   ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(archive, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def run_vendor(vendor: str, model: str, commit_sha: str,
+               out_dir: Path | None = None, interval_s: float = 5.0) -> dict:
+    """逐题落盘（第二轮问三）：每题跑完即写档，中途 429 已跑题
+    不白跑，complete=False 如实标注未跑满；题间隔防每分钟限流。"""
     vendor_label, call = VENDORS[vendor]
     run_date = date.today().isoformat()
     results = []
     cases = load_cases()
-    for entry in cases:
+    archive = {
+        "vendor": vendor_label,
+        "vendor_key": vendor,
+        "model": model,
+        "commit_sha": commit_sha,
+        "run_date": run_date,
+        "cost": "¥0（免费层/免费额度）",
+        "case_set": "docs/model-cases-12.json v2-12case-20261216",
+        "complete": False,
+        "cases": results,
+    }
+    out = (out_dir or ROOT / "docs" / "model-runs") / f"{run_date}-{vendor}-{model}.json"
+    for idx, entry in enumerate(cases):
+        if idx and interval_s:
+            time.sleep(interval_s)
         case_id, case_name = entry["id"], entry["design_case"]
         case_dir = ROOT / "tests" / "cases" / case_name
         design = load_design(case_dir / "design.json")
@@ -304,25 +332,11 @@ def run_vendor(vendor: str, model: str, commit_sha: str) -> dict:
             f"hit={hit} repairs={gate['repair_count']} elapsed={total_elapsed}s "
             f"tokens={tokens_in}/{tokens_out} receipt={receipt.hash[:12]}"
         )
+        _write_archive(out, archive)  # 逐题落盘，429 停跑不丢已跑题
 
-    archive = {
-        "vendor": vendor_label,
-        "vendor_key": vendor,
-        "model": model,
-        "commit_sha": commit_sha,
-        "run_date": run_date,
-        "cost": "¥0（免费层/免费额度）",
-        "case_set": "docs/model-cases-12.json v2-12case-20261216",
-        "hits": sum(1 for r in results if r["hit"]),
-        "cases": results,
-    }
-    archive["archive_sha256"] = hashlib.sha256(
-        json.dumps(archive, ensure_ascii=False, sort_keys=True).encode("utf-8")
-    ).hexdigest()
-    out = ROOT / "docs" / "model-runs" / f"{run_date}-{vendor}-{model}.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(archive, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"留档: {out.relative_to(ROOT)} sha256={archive['archive_sha256'][:12]} 命中 {archive['hits']}/{len(cases)}")
+    archive["complete"] = len(results) == len(cases)
+    _write_archive(out, archive)
+    print(f"留档: {out} sha256={archive['archive_sha256'][:12]} 命中 {archive['hits']}/{len(cases)}")
     return archive
 
 

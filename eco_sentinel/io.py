@@ -4,8 +4,9 @@ EDA 接入分两条路线（见 docs 与 eda-api-study）：
 - 离线路线（本文件）：解析导出的网表/BOM 文件建图，不直驱编辑器。
 - CLI 路线（Mac 冒烟后接入）：经 lceda-pro CLI / MCP 读取运行中
   编辑器的工程数据，映射到同一 Design 结构后复用全部引擎逻辑。
-官方明确警告不要直接读写 .eprj3 文件（双向同步会损坏工程），
-故离线路线只读导出文件（网表/BOM 的 JSON/CSV 导出），不碰工程源文件。
+官方文档：.eprj3 是便于第三方工具读写的格式，磁盘改动会自动重载；
+但编辑器或 Agent 正在操作时不要同时改文件。离线路线只读导出文件
+（网表/BOM 的 JSON/CSV 导出），不碰工程源文件。
 """
 from __future__ import annotations
 
