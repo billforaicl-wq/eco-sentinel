@@ -41,11 +41,16 @@ def evaluate_rule(design: Design, constraint: Constraint) -> tuple[bool, str]:
         ok = actual is not None and abs(float(actual) - float(target)) <= tol
         return ok, f"{rule['ref']}.{rule['param']}={actual}，要求 {target}±{tol}"
     if rtype == "param_range":
-        comp = design.component(rule["ref"])
-        actual = comp.params.get(rule["param"])
         lo, hi = float(rule["min"]), float(rule["max"])
-        ok = actual is not None and lo <= float(actual) <= hi
-        return ok, f"{rule['ref']}.{rule['param']}={actual}，要求 [{lo}, {hi}]"
+        parts, ok = [], True
+        for ref in rule.get("refs") or [rule["ref"]]:
+            actual = design.component(ref).params.get(rule["param"])
+            try:
+                ok = ok and actual is not None and lo <= float(actual) <= hi
+            except (TypeError, ValueError):
+                ok = False
+            parts.append(f"{ref}.{rule['param']}={actual}")
+        return ok, "，".join(parts) + f"，要求 [{lo}, {hi}]"
     if rtype == "cost_max":
         total = design.total_cost()
         limit = float(rule["value"])

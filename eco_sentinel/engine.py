@@ -65,29 +65,47 @@ def run_check(design: Design, verification: Verification) -> tuple[bool, str]:
             vf = float(design.component(check["led_ref"]).params[check["vf_param"]])
         except (KeyError, TypeError, ValueError) as exc:
             return False, f"LED 检查规格未绑定轨压/Vf 来源或参数缺失（{exc}），按未通过处理"
+        if not all(math.isfinite(x) for x in (r_ohm, rail_v, vf)) or r_ohm <= 0:
+            return False, f"LED 检查数值非法（R={r_ohm}Ω 轨压 {rail_v}V Vf {vf}V），按未通过处理"
         current_ma = (rail_v - vf) / r_ohm * 1000.0
         limit = float(check["max_ma"])
-        return current_ma <= limit, (
+        return 0 < current_ma <= limit, (
             f"LED 电流 {current_ma:.2f}mA（轨压 {rail_v}V − Vf {vf}V，R={r_ohm:g}Ω），上限 {limit}mA"
         )
     if ctype == "rail_voltage":
-        comp = design.component(check["ref"])
-        actual = float(comp.params[check["param"]])
         target, tol = float(check["value"]), float(check.get("tol", 0.0))
-        return abs(actual - target) <= tol, f"{check['ref']}.{check['param']}={actual}V，要求 {target}±{tol}V"
+        parts, ok = [], True
+        for ref in check.get("refs") or [check["ref"]]:
+            try:
+                actual = float(design.component(ref).params[check["param"]])
+            except (KeyError, TypeError, ValueError):
+                return False, f"{ref}.{check['param']} 缺失或非法，按未通过处理"
+            ok = ok and math.isfinite(actual) and abs(actual - target) <= tol
+            parts.append(f"{ref}.{check['param']}={actual}V")
+        return ok, "，".join(parts) + f"，要求 {target}±{tol}V"
     if ctype == "bom_cost":
         total = design.total_cost()
         limit = float(check["max"])
-        return total <= limit, f"BOM 成本 ¥{total:.2f}，上限 ¥{limit:.2f}"
+        return math.isfinite(total) and 0 <= total <= limit, f"BOM 成本 ¥{total:.2f}，上限 ¥{limit:.2f}"
     if ctype == "pin_compatible":
-        comp = design.component(check["ref"])
-        ok = bool(comp.params.get("pin_compatible"))
-        return ok, f"{check['ref']} 引脚兼容标记: {ok}"
+        parts, ok = [], True
+        for ref in check.get("refs") or [check["ref"]]:
+            val = design.component(ref).params.get("pin_compatible")
+            ok = ok and val is True
+            parts.append(f"{ref} 引脚兼容标记: {val}")
+        return ok, "，".join(parts)
     if ctype == "param_range":
-        comp = design.component(check["ref"])
-        actual = float(comp.params[check["param"]])
+        # refs 成对检查（P0-2）：改 A 必须读 A，成对器件逐颗读数
         lo, hi = float(check["min"]), float(check["max"])
-        return lo <= actual <= hi, f"{check['ref']}.{check['param']}={actual}，要求 [{lo}, {hi}]"
+        parts, ok = [], True
+        for ref in check.get("refs") or [check["ref"]]:
+            try:
+                actual = float(design.component(ref).params[check["param"]])
+            except (KeyError, TypeError, ValueError):
+                return False, f"{ref}.{check['param']} 缺失或非法，按未通过处理"
+            ok = ok and math.isfinite(actual) and lo <= actual <= hi
+            parts.append(f"{ref}.{check['param']}={actual}")
+        return ok, "，".join(parts) + f"，要求 [{lo}, {hi}]"
     return False, f"未知检查类型 {ctype}，按未通过处理（不静默放行）"
 
 
@@ -99,10 +117,11 @@ def _critical_params(design: Design) -> dict:
             crit.setdefault(con.rule["ref"], set()).add(con.rule["param"])
     for v in design.verifications:
         chk = v.check
-        if chk.get("ref") and chk.get("param"):
-            crit.setdefault(chk["ref"], set()).add(chk["param"])
-        if chk.get("type") == "pin_compatible" and chk.get("ref"):
-            crit.setdefault(chk["ref"], set()).add("pin_compatible")
+        for ref in chk.get("refs") or ([chk["ref"]] if chk.get("ref") else []):
+            if chk.get("param"):
+                crit.setdefault(ref, set()).add(chk["param"])
+            if chk.get("type") == "pin_compatible":
+                crit.setdefault(ref, set()).add("pin_compatible")
         if chk.get("type") == "led_current":
             if chk.get("rail_ref") and chk.get("rail_param"):
                 crit.setdefault(chk["rail_ref"], set()).add(chk["rail_param"])
@@ -307,6 +326,66 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
     return errors
 
 
+def _check_references(verification) -> set:
+    """一项检查直接引用的 (位号, 参数) 集合（覆盖闸口径）。"""
+    chk = verification.check
+    refs = set()
+    for ref in chk.get("refs") or ([chk["ref"]] if chk.get("ref") else []):
+        if chk.get("param"):
+            refs.add((ref, chk["param"]))
+        if chk.get("type") == "pin_compatible":
+            refs.add((ref, "pin_compatible"))
+    if chk.get("type") == "led_current":
+        if chk.get("resistor_ref"):
+            refs.add((chk["resistor_ref"], "resistance_ohm"))
+        if chk.get("rail_ref") and chk.get("rail_param"):
+            refs.add((chk["rail_ref"], chk["rail_param"]))
+        if chk.get("led_ref") and chk.get("vf_param"):
+            refs.add((chk["led_ref"], chk["vf_param"]))
+    return refs
+
+
+def _uncovered_changes(design: Design, order: ChangeOrder, impacted: list) -> list:
+    """覆盖闸（P0-2/P0-8）：被改参数无检查直接引用 -> 待签核说明清单。
+
+    param_change 严格到参数级（改 A 读 B 不算覆盖）；part_replace 的
+    申报参数只要该器件被任一受影响检查直接引用即算有证据（引脚兼容
+    等申报项），但器件完全无人引用仍待签核。成本变化须有 BOM 检查。
+    """
+    ver_by_id = {v.id: v for v in design.verifications}
+    covered, covered_refs, has_bom = set(), set(), False
+    for vid in impacted:
+        v = ver_by_id[vid]
+        if v.check.get("type") == "bom_cost":
+            has_bom = True
+        for ref, param in _check_references(v):
+            covered.add((ref, param))
+            covered_refs.add(ref)
+        # 换料覆盖认依赖登记（如台架项豁免路径）；param_change 仍严格参数级
+        covered_refs.update(v.dep_components)
+    uncovered = []
+    for ch in order.changes:
+        comp = design.component(ch.ref)
+        if ch.type == "param_change" and ch.param:
+            if comp.params.get(ch.param) != ch.new and (ch.ref, ch.param) not in covered:
+                uncovered.append(
+                    f"覆盖闸：{ch.ref}.{ch.param} 被改但无受影响检查直接引用该参数"
+                    "（改 A 读 B 不算复验证据），待签核")
+        elif ch.type == "net_change":
+            for key in ch.new_params:
+                if comp.params.get(key) != ch.new_params[key] and (ch.ref, key) not in covered:
+                    uncovered.append(
+                        f"覆盖闸：{ch.ref}.{key} 被改但无受影响检查直接引用，待签核")
+        elif ch.type == "part_replace":
+            if ch.ref not in covered_refs:
+                uncovered.append(
+                    f"覆盖闸：{ch.ref} 换料但无受影响检查直接引用该器件，待签核")
+        if ch.new_cost is not None and ch.new_cost != comp.cost and not has_bom:
+            uncovered.append(
+                f"覆盖闸：{ch.ref} 成本变化但无 BOM 成本检查受影响，待签核")
+    return uncovered
+
+
 class Sentinel:
     def __init__(self, adapter: ModelAdapter | None = None):
         self.adapter = adapter or RuleEngineAdapter()
@@ -431,7 +510,14 @@ class Sentinel:
             else:
                 pending.append(vid)
 
-        if pending:
+        uncovered = _uncovered_changes(design, order, impacted)
+        warnings = warnings + uncovered
+        if not impacted:
+            # 零证据（P0-8）：影响 0 项不得 PASS，方程 0=0+0+0 不是证据
+            status = "NO_EVIDENCE"
+            warnings.append("零证据：本次改版影响 0 项验证结论，无复验读数，"
+                            "不得 PASS，待人工确认影响面")
+        elif pending or uncovered:
             status = "PENDING_SIGNOFF"
         elif waived:
             status = "READY_WITH_WAIVER"
@@ -446,7 +532,7 @@ class Sentinel:
             reverified=reverified,
             pending_signoff=pending,
             waived=waived,
-            applied=True,
+            applied=bool(impacted),
             signoff_sheet=None,
             waivers_used=waivers_used,
             impact_paths=impact["paths"],
