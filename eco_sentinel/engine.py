@@ -13,7 +13,7 @@ from dataclasses import asdict
 from .adapters import (ModelAdapter, RuleEngineAdapter, _parse_quantity,
                        decode_part_voltage, mentioned_refdes, part_family,
                        validate_intent)
-from .constraints import find_touches, make_signoff_sheet
+from .constraints import find_touches, make_signoff_sheet, validate_constraint_ledger
 from .graph import compute_impact
 from .model import ChangeOrder, Design, Verification
 from .receipt import Receipt, _canonical_hash
@@ -237,6 +237,7 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
     缺证据时旧参数不得沿用判定）一律拒绝执行，进待签核。
     """
     errors: list[str] = []
+    errors.extend(validate_constraint_ledger(design))
     if order.extra_keys:
         errors.append(f"变更单含未知字段 {order.extra_keys}（白名单拒绝），拒绝执行")
     errors.extend(_intent_errors(design, order))
@@ -419,7 +420,7 @@ class Sentinel:
         waivers_used = []
         blocking = []
         for t in locked_touches:
-            waiver = order.waiver_for(t["constraint_id"])
+            waiver = order.waiver_for(t["constraint_id"], design.approvers)
             if waiver:
                 waivers_used.append(
                     {"target": t["constraint_id"], "approver": waiver.approver, "reason": waiver.reason}
@@ -495,7 +496,7 @@ class Sentinel:
         details = {}
         ver_by_id = {v.id: v for v in design.verifications}
         for vid in impacted:
-            waiver = order.waiver_for(vid)
+            waiver = order.waiver_for(vid, design.approvers)
             if waiver:
                 waived.append(vid)
                 waivers_used.append(

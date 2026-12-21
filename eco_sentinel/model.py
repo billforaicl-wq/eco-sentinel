@@ -74,7 +74,7 @@ class Constraint:
         return cls(
             id=d["id"],
             description=d.get("description", ""),
-            level=d.get("level", "free"),
+            level=d.get("level", ""),  # 缺 level 不默认 free，账本校验失败关闭（P0-6）
             rule=dict(d.get("rule", {})),
             evidence=d.get("evidence", ""),
         )
@@ -119,6 +119,7 @@ class Design:
     nets: list = field(default_factory=list)
     constraints: list = field(default_factory=list)
     verifications: list = field(default_factory=list)
+    approvers: list = field(default_factory=list)  # 人工签核名单（豁免 approver 须在名单内，P0-7）
 
     @classmethod
     def from_dict(cls, d: dict) -> "Design":
@@ -129,6 +130,7 @@ class Design:
             nets=[Net.from_dict(n) for n in d.get("nets", [])],
             constraints=[Constraint.from_dict(c) for c in d.get("constraints", [])],
             verifications=[Verification.from_dict(v) for v in d.get("verifications", [])],
+            approvers=list(d.get("approvers", [])),
         )
 
     def component(self, ref: str) -> Component:
@@ -199,9 +201,22 @@ class Waiver:
     def from_dict(cls, d: dict) -> "Waiver":
         return cls(target=d["target"], approver=d.get("approver", ""), reason=d.get("reason", ""))
 
-    @property
-    def valid(self) -> bool:
-        return bool(self.approver.strip()) and bool(self.reason.strip())
+    # 非人工 approver 黑名单：即使误入名单也不得自签（P0-7）
+    _NON_HUMAN = {"ai", "agent", "model", "system", "bot", "claude",
+                  "gemini", "gpt", "llm", "auto", "自动", "系统", "模型"}
+
+    def valid(self, approvers=None) -> bool:
+        """豁免有效须 approver 在设计人工签核名单内且理由非空。
+
+        无名单（approvers 为空）时任何豁免都无效——名单须由设计账本
+        显式登记，变更单自带 approver 不能自证（P0-7 豁免自签）。
+        """
+        name = (self.approver or "").strip()
+        if not name or not (self.reason or "").strip():
+            return False
+        if name.lower() in self._NON_HUMAN:
+            return False
+        return name in {str(a).strip() for a in (approvers or [])}
 
 
 @dataclass
@@ -229,8 +244,8 @@ class ChangeOrder:
                                         "intent", "intent_gate_status"}),
         )
 
-    def waiver_for(self, target: str) -> Waiver | None:
+    def waiver_for(self, target: str, approvers=None) -> Waiver | None:
         for w in self.waivers:
-            if w.target == target and w.valid:
+            if w.target == target and w.valid(approvers):
                 return w
         return None

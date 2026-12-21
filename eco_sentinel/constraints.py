@@ -22,6 +22,8 @@ locked 级触碰且无有效豁免 → 停手出签核单；adjustable 级违规
 """
 from __future__ import annotations
 
+import math
+
 from .graph import ImpactGraph, _bbox_gap, constraint_rail_nets, derived_changed_nets
 from .model import ChangeOrder, Constraint, Design
 
@@ -204,3 +206,83 @@ def make_signoff_sheet(order: ChangeOrder, touches: list, impacted_verifications
         "required_action": "人工签核批准（附批准人与理由写入变更单 waivers）或改回锁定值后重新提交",
         "status": "PENDING_SIGNOFF",
     }
+
+
+LEVELS = ("locked", "adjustable", "free")
+
+
+def _is_num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def validate_constraint_ledger(design: Design) -> list:
+    """约束账本自身校验（P0-6）：账本写错不得让锁门静默失效。
+
+    level 大小写/缺失/非法、规则类型未知、锚点器件或参数不存在
+    （参数名写错）、数值字段非法、keepout 无坐标不可求值、规则
+    显式 net 不存在或锚点不在该网——一律返回错误，引擎失败关闭。
+    """
+    errors = []
+    refs = {c.ref for c in design.components}
+    net_names = {n.name for n in design.nets}
+    seen = set()
+    for con in design.constraints:
+        cid = con.id or "(无id)"
+        if not con.id:
+            errors.append("约束账本条目缺 id，账本不可核，拒绝执行")
+        elif con.id in seen:
+            errors.append(f"约束 {cid} id 重复登记，账本不可核，拒绝执行")
+        seen.add(con.id)
+        if con.level not in LEVELS:
+            errors.append(
+                f"约束 {cid} level={con.level!r} 非法（须为 locked/adjustable/free"
+                " 小写原样，缺失或大小写写错不默认放行），拒绝执行待签核")
+        rule = con.rule or {}
+        rtype = rule.get("type", "")
+        if rtype not in KNOWN_RULE_TYPES:
+            errors.append(f"约束 {cid} 规则类型 {rtype!r} 未知，规则不可求值，拒绝执行")
+            continue
+        ref = rule.get("ref")
+        if rtype != "cost_max":
+            if ref not in refs:
+                errors.append(f"约束 {cid} 锚点器件 {ref!r} 不存在，拒绝执行")
+                continue
+        if rule.get("net") is not None:
+            if rule["net"] not in net_names:
+                errors.append(f"约束 {cid} 显式锚定网 {rule['net']!r} 不存在，拒绝执行")
+            elif ref and ref not in next(n for n in design.nets
+                                         if n.name == rule["net"]).refs():
+                errors.append(f"约束 {cid} 锚点 {ref} 不在显式锚定网 {rule['net']!r} 上，拒绝执行")
+        if rtype in ("param_equals", "param_range"):
+            param = rule.get("param")
+            for r in rule.get("refs") or [ref]:
+                if r not in refs:
+                    errors.append(f"约束 {cid} 锚点器件 {r!r} 不存在，拒绝执行")
+                elif param not in design.component(r).params:
+                    errors.append(
+                        f"约束 {cid} 锁定参数 {r}.{param!r} 不存在"
+                        f"（现有 {sorted(design.component(r).params)}），"
+                        "参数名疑似写错，锁门不得静默失效，拒绝执行待签核")
+            if rtype == "param_equals":
+                if not _is_num(rule.get("value")):
+                    errors.append(f"约束 {cid} value={rule.get('value')!r} 非有限数值，拒绝执行")
+                if not _is_num(rule.get("tol", 0.0)) or float(rule.get("tol", 0.0)) < 0:
+                    errors.append(f"约束 {cid} tol={rule.get('tol')!r} 非法，拒绝执行")
+            else:
+                lo, hi = rule.get("min"), rule.get("max")
+                if not _is_num(lo) or not _is_num(hi) or float(lo) > float(hi):
+                    errors.append(f"约束 {cid} 区间 [{lo!r}, {hi!r}] 非法，拒绝执行")
+        elif rtype == "cost_max":
+            if not _is_num(rule.get("value")) or float(rule["value"]) < 0:
+                errors.append(f"约束 {cid} 成本上限 {rule.get('value')!r} 非法，拒绝执行")
+        elif rtype == "footprint_equals":
+            if not rule.get("footprint"):
+                errors.append(f"约束 {cid} 未登记锁定封装，拒绝执行")
+        elif rtype == "keepout":
+            if not _is_num(rule.get("radius_mm")) or float(rule["radius_mm"]) <= 0:
+                errors.append(f"约束 {cid} keepout radius_mm={rule.get('radius_mm')!r} 非法，拒绝执行")
+            if not design.component(ref).position:
+                errors.append(
+                    f"约束 {cid} keepout 锚点 {ref} 无坐标登记，规则不可求值"
+                    "（失败关闭），拒绝执行待签核")
+    return errors

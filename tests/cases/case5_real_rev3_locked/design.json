@@ -1,4 +1,5 @@
 {
+ "approvers": ["Bill"],
  "name": "prompt-badge-rev3-4layer（嘉立创官方示例工程）",
  "version": "rev3-4layer",
  "components": [

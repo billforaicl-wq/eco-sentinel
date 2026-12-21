@@ -165,7 +165,7 @@ class TestFailClosed(unittest.TestCase):
                             "new_params": {"vout": 5.0}, "new_footprint": "SOT-223"},
                            {"type": "param_change", "ref": "R3", "field": "resistance_ohm",
                             "old": 330, "new": 250, "affects_nets": ["LED_A"]}],
-                       "waivers": [{"target": "C-PWR-01", "approver": "张三", "reason": "测试"}]})
+                       "waivers": [{"target": "C-PWR-01", "approver": "Bill", "reason": "测试"}]})
         self.assertIn("V-002", r.pending_signoff)
         self.assertIn("12.00mA", r.reverify_details["V-002"])
 

@@ -86,6 +86,7 @@ def extract_design(pcb_path: Path) -> dict:
             nets[net].append({"ref": ref, "pin": pad})
     components.sort(key=lambda c: c["ref"])
     return {
+        "approvers": ["Bill"],  # 人工签核名单（豁免 approver 须在名单内）
         "name": "prompt-badge-rev3-4layer（嘉立创官方示例工程）",
         "version": "rev3-4layer",
         "components": components,
