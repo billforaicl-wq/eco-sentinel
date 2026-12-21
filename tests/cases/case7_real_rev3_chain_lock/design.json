@@ -5971,6 +5971,30 @@
     "ref": "SW3"
    },
    "evidence": "我方标注 2026-12-16：依据器件型号与网络连接登记，非官方结论"
+  },
+  {
+   "id": "V-DECOUPLE-3V3",
+   "name": "3V3 去耦电容 C10 容值（100nF 标称）",
+   "status": "pass",
+   "depends_on": {
+    "components": [
+     "C10"
+    ],
+    "nets": [
+     "3V3"
+    ]
+   },
+   "check": {
+    "type": "param_range",
+    "ref": "C10",
+    "refs": [
+     "C10"
+    ],
+    "param": "capacitance_nf",
+    "min": 47,
+    "max": 1000
+   },
+   "evidence": "我方标注 2026-12-22：C10 并联 3V3 去耦，容值减小（去耦削弱）须签核，同值/加大不锁（Claude 终审 case7 误拦修复）"
   }
  ]
 }

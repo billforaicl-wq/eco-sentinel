@@ -31,9 +31,9 @@ class Receipt:
     # 制造投板闸门与之隔离——有豁免或未接入全量 DRC/DFM 时强制 HOLD，
     # 增量通过不等于可直接投板。
     incremental_status: str = ""  # PASS | BLOCKED | PARTIAL_WITH_WAIVER
-    # 投板闸门不输出放行：仅 HOLD 或 NO_BLOCKERS_PENDING_MANUAL_SIGNOFF
-    # （无阻断项·待人工投板签核）；现阶段未接全量 DRC/DFM，恒为 HOLD。
-    fab_gate: str = "HOLD"  # HOLD | NO_BLOCKERS_PENDING_MANUAL_SIGNOFF
+    # 投板闸门恒 HOLD（Claude 终审 P0-9）：参赛版删 NO_BLOCKERS 输出，
+    # DRC 差分只作展示证据、不解锁闸门；增量通过 ≠ 可投板。
+    fab_gate: str = "HOLD"
     fab_gate_reasons: list = field(default_factory=list)
     impacted: list = field(default_factory=list)
     reverified: list = field(default_factory=list)
@@ -82,10 +82,11 @@ class Receipt:
             reasons.append(f"存在豁免项待台架/人工补测: {sorted(self.waived)}")
         if not self.drc_report_snapshot_hash:
             reasons.append("未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）")
-        elif self.drc_report_snapshot_hash != self.design_snapshot_hash:
-            reasons.append("DRC/DFM 报告与当前设计快照哈希不一致（报告过期或错配）")
+        else:
+            # DRC 快照无论绑改版前/后都不解锁：差分只作展示证据（P0-9）
+            reasons.append("DRC 差分只作展示证据，投板闸门恒 HOLD 待人工签核")
         self.fab_gate_reasons = reasons
-        self.fab_gate = "NO_BLOCKERS_PENDING_MANUAL_SIGNOFF" if not reasons else "HOLD"
+        self.fab_gate = "HOLD"
 
     def _core(self) -> dict:
         return {

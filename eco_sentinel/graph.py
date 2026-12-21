@@ -82,13 +82,21 @@ def derived_changed_nets(design: Design, graph: "ImpactGraph", ch) -> set:
         return derived
     comp = next((c for c in design.components if c.ref == ch.ref), None)
     params = comp.params if comp else {}
-    shunt = seed_nets <= critical and (
+    # 去耦方向判断（case7 误拦修复）：容值同值/加大不是去耦削弱，
+    # 不触发电源轨特判；只有容值减小才波及锁定轨。
+    cap_weakened = True
+    if ch.type == "param_change" and ch.param.startswith("capacitance"):
+        old = params.get(ch.param)
+        if isinstance(old, (int, float)) and isinstance(ch.new, (int, float)) \
+                and ch.new >= old:
+            cap_weakened = False
+    shunt = cap_weakened and seed_nets <= critical and (
         ch.ref.startswith("C") or any(k.startswith("capacitance") for k in params)
     )  # 只接电源/时钟+地的电容：去耦/负载电容类
     source = any(k in params for k in ("voltage_v", "vout", "supply_v")) or any(
         k in ch.new_params for k in ("voltage_v", "vout", "supply_v")
     )
-    critical_param = ch.param in (
+    critical_param = cap_weakened and ch.param in (
         "voltage_v", "vout", "supply_v", "frequency_hz", "capacitance_pf", "capacitance_nf",
     )
     if shunt or critical_param:

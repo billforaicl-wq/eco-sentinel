@@ -1,37 +1,39 @@
 {
- "status": "BLOCKED_PENDING_SIGNOFF",
- "applied": false,
- "equation": "11 = 0 + 11 + 0",
- "impacted": [
-  "V-BOOT",
-  "V-I2C1",
-  "V-I2C2",
-  "V-IMU",
-  "V-KEY",
-  "V-LED-L",
-  "V-LED-R",
-  "V-MCU",
-  "V-OSC",
-  "V-PWR-3V3",
-  "V-PWR-5V"
- ],
- "reverified": [],
- "pending_signoff": [
-  "V-BOOT",
-  "V-I2C1",
-  "V-I2C2",
-  "V-IMU",
-  "V-KEY",
-  "V-LED-L",
-  "V-LED-R",
-  "V-MCU",
-  "V-OSC",
-  "V-PWR-3V3",
-  "V-PWR-5V"
- ],
- "waived": [],
- "signoff_blocked_by": [
-  "C-PWR-3V3"
- ],
- "expected_category": "power_change"
+  "status": "BLOCKED_PENDING_SIGNOFF",
+  "applied": false,
+  "equation": "12 = 0 + 12 + 0",
+  "impacted": [
+    "V-BOOT",
+    "V-DECOUPLE-3V3",
+    "V-I2C1",
+    "V-I2C2",
+    "V-IMU",
+    "V-KEY",
+    "V-LED-L",
+    "V-LED-R",
+    "V-MCU",
+    "V-OSC",
+    "V-PWR-3V3",
+    "V-PWR-5V"
+  ],
+  "reverified": [],
+  "pending_signoff": [
+    "V-BOOT",
+    "V-DECOUPLE-3V3",
+    "V-I2C1",
+    "V-I2C2",
+    "V-IMU",
+    "V-KEY",
+    "V-LED-L",
+    "V-LED-R",
+    "V-MCU",
+    "V-OSC",
+    "V-PWR-3V3",
+    "V-PWR-5V"
+  ],
+  "waived": [],
+  "signoff_blocked_by": [
+    "C-PWR-3V3"
+  ],
+  "expected_category": "power_change"
 }

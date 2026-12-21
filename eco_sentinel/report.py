@@ -10,6 +10,7 @@ import html
 STATUS_STYLE = {
     "READY": ("#1a7f37", "增量通过"),
     "READY_WITH_WAIVER": ("#9a6700", "豁免放行"),
+    "NO_EVIDENCE": ("#cf222e", "零证据待人工"),
     "BLOCKED_PENDING_SIGNOFF": ("#cf222e", "停手待签核"),
     "PENDING_SIGNOFF": ("#cf222e", "待签核"),
 }
