@@ -1,0 +1,5 @@
+{"note": "REPLAY 重放档：模型输出样本，非实跑；实跑用 --live 并留档 docs/demo-runs/", "model": "gemini-flash-lite-latest", "cases": [
+ {"id": "D1", "raw_output": "{\"intent_type\": \"PARAM_CHANGE\", \"targets\": [{\"refdes\": \"R3\", \"attribute\": \"value\", \"from_val\": \"4.7kΩ\", \"to_val\": \"2.2kΩ\", \"source_span\": \"把R3 R4从4.7kΩ换成2.2kΩ\"}, {\"refdes\": \"R4\", \"attribute\": \"value\", \"from_val\": \"4.7kΩ\", \"to_val\": \"2.2kΩ\", \"source_span\": \"把R3 R4从4.7kΩ换成2.2kΩ\"}], \"rationale\": \"I2C上拉减小\"}"},
+ {"id": "D2", "raw_output": "{\"intent_type\": \"POWER_RAIL_CHANGE\", \"targets\": [{\"refdes\": \"U4\", \"attribute\": \"voltage\", \"from_val\": \"3.3V\", \"to_val\": \"5V\", \"source_span\": \"3.3V改成5V供电\"}], \"rationale\": \"供电轨升压\"}"},
+ {"id": "D3", "raw_output": "{\"intent_type\": \"INSUFFICIENT_EVIDENCE\", \"missing_info\": [\"未指明器件\", \"未指明变更内容\"], \"rationale\": \"信息不足\"}"}
+]}

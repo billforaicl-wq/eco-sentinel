@@ -51,6 +51,10 @@ python3 -m eco_sentinel.cli run-case tests/cases/case1_normal_reverify --html ca
 # 生成全部案例的可视化回执报告
 python3 -m eco_sentinel.cli report --out report.html
 
+# 模型进执行链端到端（口语→意图→四道核对→回执→READY 换料清单）
+python3 tools/demo_live.py --live            # 真模型，无 key 报错不降级
+python3 tools/demo_live.py --replay docs/demo-replay-rev3.json  # 重放标注 REPLAY
+
 # 终端演示（30 秒锁门开场脚本）
 python3 demo/demo.py
 ```

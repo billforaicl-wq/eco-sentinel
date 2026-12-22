@@ -1,0 +1,217 @@
+{
+  "mode": "LIVE",
+  "model": "gemini-flash-lite-latest",
+  "design_case": "case6_real_rev3_reverify",
+  "cases": [
+    {
+      "id": "D1",
+      "mode": "LIVE",
+      "utterance": "R3和R4的上拉太弱了，I2C上升沿慢，把R3 R4从4.7kΩ换成2.2kΩ",
+      "expect": "READY",
+      "status": "READY",
+      "gate_status": "OK",
+      "repair_count": 0,
+      "intent": {
+        "intent_type": "PARAM_CHANGE",
+        "targets": [
+          {
+            "refdes": "R3",
+            "attribute": "value",
+            "from_val": "4.7kΩ",
+            "to_val": "2.2kΩ",
+            "source_span": "从4.7kΩ换成2.2kΩ"
+          },
+          {
+            "refdes": "R4",
+            "attribute": "value",
+            "from_val": "4.7kΩ",
+            "to_val": "2.2kΩ",
+            "source_span": "从4.7kΩ换成2.2kΩ"
+          }
+        ],
+        "rationale": "优化I2C总线上升沿速度，将R3和R4的阻值从4.7kΩ调整为2.2kΩ。"
+      },
+      "order": {
+        "id": "ECO-DEMO",
+        "description": "R3和R4的上拉太弱了，I2C上升沿慢，把R3 R4从4.7kΩ换成2.2kΩ",
+        "changes": [
+          {
+            "type": "part_replace",
+            "ref": "R3",
+            "new_part": "0402WGF2201TCE",
+            "new_params": {
+              "resistance_ohm": 2200.0
+            },
+            "new_footprint": "a2cd2b31b9d65ecb",
+            "affects_nets": [
+              "5V",
+              "SDA1"
+            ]
+          },
+          {
+            "type": "part_replace",
+            "ref": "R4",
+            "new_part": "0402WGF2201TCE",
+            "new_params": {
+              "resistance_ohm": 2200.0
+            },
+            "new_footprint": "a2cd2b31b9d65ecb",
+            "affects_nets": [
+              "5V",
+              "SCL1"
+            ]
+          }
+        ],
+        "waivers": [],
+        "intent": {
+          "intent_type": "PARAM_CHANGE",
+          "targets": [
+            {
+              "refdes": "R3",
+              "attribute": "value",
+              "from_val": "4.7kΩ",
+              "to_val": "2.2kΩ",
+              "source_span": "从4.7kΩ换成2.2kΩ"
+            },
+            {
+              "refdes": "R4",
+              "attribute": "value",
+              "from_val": "4.7kΩ",
+              "to_val": "2.2kΩ",
+              "source_span": "从4.7kΩ换成2.2kΩ"
+            }
+          ],
+          "rationale": "优化I2C总线上升沿速度，将R3和R4的阻值从4.7kΩ调整为2.2kΩ。"
+        },
+        "intent_gate_status": "OK"
+      },
+      "receipt": {
+        "case": "demo-D1",
+        "change_id": "ECO-DEMO",
+        "status": "READY",
+        "incremental_status": "PASS",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-I2C1",
+          "V-I2C2",
+          "V-IMU",
+          "V-LED-L",
+          "V-LED-R",
+          "V-MCU",
+          "V-PWR-3V3",
+          "V-PWR-5V"
+        ],
+        "reverified": [
+          "V-I2C1",
+          "V-I2C2",
+          "V-IMU",
+          "V-LED-L",
+          "V-LED-R",
+          "V-MCU",
+          "V-PWR-3V3",
+          "V-PWR-5V"
+        ],
+        "pending_signoff": [],
+        "waived": [],
+        "model_outside": [],
+        "retained": [
+          "V-BOOT",
+          "V-DECOUPLE-3V3",
+          "V-KEY",
+          "V-OSC",
+          "V-USB-CC"
+        ],
+        "applied": true,
+        "design_snapshot_hash": "baabaf32e82364679316df18d04aa9924a8f3cb6e66bf1dc423e3345bfb2578d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "01ee2eb53ef773ad25cfc6b9b4c9ade6dde29b1b38a1b6152d81fabce18d8a42",
+        "change_order_hash": "a92eec56108d2b5fd92ecb64aabe9a72efad0a8a94cfa45878937e3d0afd896d",
+        "signoff_sheet": null,
+        "waivers_used": [],
+        "impact_paths": {
+          "V-PWR-3V3": [
+            "依赖器件被波及: ['U4']"
+          ],
+          "V-PWR-5V": [
+            "依赖器件被波及: ['F1', 'U2', 'U3']",
+            "依赖网络电气性质改变: ['5V']"
+          ],
+          "V-I2C1": [
+            "依赖器件被波及: ['R3', 'R4', 'U2']",
+            "依赖网络电气性质改变: ['SCL1', 'SDA1']"
+          ],
+          "V-I2C2": [
+            "依赖器件被波及: ['R5', 'R6', 'U3']"
+          ],
+          "V-LED-L": [
+            "依赖器件被波及: ['U2']"
+          ],
+          "V-LED-R": [
+            "依赖器件被波及: ['U3']"
+          ],
+          "V-IMU": [
+            "依赖器件被波及: ['U1']"
+          ],
+          "V-MCU": [
+            "依赖器件被波及: ['U1']"
+          ]
+        },
+        "reverify_details": {
+          "V-PWR-3V3": "U4.voltage_v=3.3V，要求 3.3±0.165V",
+          "V-PWR-5V": "U2.supply_v=5.0，要求 [4.5, 5.5]",
+          "V-I2C1": "R3.resistance_ohm=2200.0，R4.resistance_ohm=2200.0，要求 [1700.0, 10000.0]",
+          "V-I2C2": "R5.resistance_ohm=4700.0，R6.resistance_ohm=4700.0，要求 [1700.0, 10000.0]",
+          "V-LED-L": "U2.supply_v=5.0，要求 [4.5, 5.5]",
+          "V-LED-R": "U3.supply_v=5.0，要求 [4.5, 5.5]",
+          "V-IMU": "U5 引脚兼容标记: True",
+          "V-MCU": "U1 引脚兼容标记: True"
+        },
+        "warnings": [],
+        "model_entry": {
+          "mode": "LIVE",
+          "model": "gemini-flash-lite-latest",
+          "case": "D1",
+          "utterance": "R3和R4的上拉太弱了，I2C上升沿慢，把R3 R4从4.7kΩ换成2.2kΩ",
+          "gate_status": "OK",
+          "repair_count": 0,
+          "intent_payload": {
+            "intent_type": "PARAM_CHANGE",
+            "targets": [
+              {
+                "refdes": "R3",
+                "attribute": "value",
+                "from_val": "4.7kΩ",
+                "to_val": "2.2kΩ",
+                "source_span": "从4.7kΩ换成2.2kΩ"
+              },
+              {
+                "refdes": "R4",
+                "attribute": "value",
+                "from_val": "4.7kΩ",
+                "to_val": "2.2kΩ",
+                "source_span": "从4.7kΩ换成2.2kΩ"
+              }
+            ],
+            "rationale": "优化I2C总线上升沿速度，将R3和R4的阻值从4.7kΩ调整为2.2kΩ。"
+          }
+        },
+        "equation": "8 = 8 + 0 + 0",
+        "equation_ok": true,
+        "hash": "67b00ebef4e41572a17e4acc5dd99e4741e0adfbe29143a76998b1c5b9da2b7d"
+      },
+      "replacements": {
+        "R3": "0402WGF2201TCE",
+        "R4": "0402WGF2201TCE"
+      },
+      "plan_error": null,
+      "raw_outputs": [
+        "{\"intent_type\": \"PARAM_CHANGE\", \"targets\": [{\"refdes\": \"R3\", \"attribute\": \"value\", \"from_val\": \"4.7kΩ\", \"to_val\": \"2.2kΩ\", \"source_span\": \"从4.7kΩ换成2.2kΩ\"}, {\"refdes\": \"R4\", \"attribute\": \"value\", \"from_val\": \"4.7kΩ\", \"to_val\": \"2.2kΩ\", \"source_span\": \"从4.7kΩ换成2.2kΩ\"}], \"rationale\": \"优化I2C总线上升沿速度，将R3和R4的阻值从4.7kΩ调整为2.2kΩ。\"}\n"
+      ]
+    }
+  ]
+}

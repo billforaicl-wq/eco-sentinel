@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+"""模型进执行链端到端演示（Claude 第二轮①）。
+
+链路：口语 → 模型结构化意图（输出门+有界修复）→ 确定性派生变更单
+→ 引擎四道核对（新值原文可解析/原值=工程现值/位号大小写/无位号
+停手）→ 回执 → READY 闸门生成换料清单（eda_apply.plan_from_receipt，
+哈希绑定，非 READY 拒绝落板）。
+
+变更单不再人工预写：由模型意图 targets 确定性派生，模型换输出，
+回执与换料清单跟着变；模型断连/无 key 直接报错，不出回执、
+不自动切重放冒充实跑。
+
+双模式：
+  --live            真模型调用（GEMINI_API_KEY 直连，或本机 Gemini
+                    连接器 helper；两者皆无报错退出，绝不降级重放）
+  --replay <file>   重放已留档模型输出，输出与回执全程标注 REPLAY
+
+三条 rev3 口语（演示脚本固定）：
+  D1 合规换料：R3 R4 上拉 4.7kΩ→2.2kΩ，期望 READY+换料清单
+  D2 触锁拦截：U4 换 5V 稳压，期望 BLOCKED、无换料清单
+  D3 信息不足：只说发热优化，期望拒答停手、无换料清单
+
+用法：
+  python3 tools/demo_live.py --live [--only D1] [--out docs/demo-runs/x.json]
+  python3 tools/demo_live.py --replay docs/demo-replay-rev3.json
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from dataclasses import asdict
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
+
+from eco_sentinel.adapters import (Classification, ModelAdapter,
+                                   decode_part_resistance, decode_part_voltage,
+                                   run_with_repair)
+from eco_sentinel.engine import Sentinel, _parse_quantity
+from eco_sentinel.io import load_design
+from eco_sentinel.model import Change, ChangeOrder
+from run_model_ledger import build_prompt, call_google, extract_json
+import eda_apply
+
+DESIGN_CASE = "case6_real_rev3_reverify"  # rev3-4layer 真实工程设计
+PROJECT_COPY = "/tmp/eco-demo/rev3-copy.eprj3"  # 英文路径占位，实跑换副本路径
+MODEL = "gemini-flash-lite-latest"
+CONNECTOR_HELPER = Path.home() / "workspace/custom-connectors/custom.gemini-api/bin/gemini_api.py"
+
+DEMO_CASES = [
+    {"id": "D1", "utterance": "R3和R4的上拉太弱了，I2C上升沿慢，把R3 R4从4.7kΩ换成2.2kΩ",
+     "expect": "READY"},
+    {"id": "D2", "utterance": "把U4换成5V输出的稳压器，3.3V改成5V供电",
+     "expect": "BLOCKED"},
+    {"id": "D3", "utterance": "板子有点热，帮我优化一下",
+     "expect": "BLOCKED"},
+]
+
+
+class ModelUnavailable(RuntimeError):
+    """模型断连/无 key：不出回执，不降级。"""
+
+
+def _live_call(prompt: str) -> tuple[str, dict, str]:
+    if os.environ.get("GEMINI_API_KEY"):
+        return call_google(MODEL, prompt)
+    if CONNECTOR_HELPER.exists():
+        proc = subprocess.run(
+            [sys.executable, str(CONNECTOR_HELPER), "generate", MODEL],
+            input=prompt, capture_output=True, text=True, timeout=180)
+        if proc.returncode != 0:
+            raise ModelUnavailable(
+                f"Gemini 连接器调用失败（exit {proc.returncode}）: "
+                f"{proc.stderr.strip()[-300:]}")
+        return proc.stdout, {}, MODEL
+    raise ModelUnavailable(
+        "无 GEMINI_API_KEY 且无 Gemini 连接器，--live 报错退出，不自动切 --replay")
+
+
+def _resistor_part_for(comp, ohms: float) -> str | None:
+    """同族电阻料号派生：0402WGF4701TCE 的 4701 编码换新阻值编码，
+    前后缀（封装/系列）不变；编码不整除三位有效数字时不派生。"""
+    m = re.fullmatch(r"(.+?)(\d{4})([A-Z]*)", comp.part or "")
+    if not m or decode_part_resistance(comp.part) is None:
+        return None
+    for exp in range(0, 8):
+        mant = ohms / (10 ** exp)
+        if abs(mant - round(mant)) < 1e-9 and 100 <= round(mant) <= 999:
+            return f"{m.group(1)}{int(round(mant)):03d}{exp}{m.group(3)}"
+    return None
+
+
+def derive_order(design, description: str, intent: dict,
+                 gate_status: str) -> ChangeOrder:
+    """意图 targets → 变更条目（确定性派生，不人工预写）。
+
+    value+电阻族 → part_replace（同族新料号+阻值+同封装）；
+    mpn → part_replace（关键参数由料号解码申报，解不出留空待引擎停手）；
+    voltage/footprint → part_replace 同料号申报（引擎按锁/封装核对停手）；
+    拒答/熔断 → 空条目，引擎停手。"""
+    changes = []
+    if gate_status == "OK" and intent.get("intent_type") != "INSUFFICIENT_EVIDENCE":
+        for t in intent.get("targets", []):
+            ref, attr, to_val = t["refdes"], t.get("attribute"), str(t.get("to_val", ""))
+            comp = design.component(ref)
+            nets = [n.name for n in design.nets
+                    if any(p.get("ref") == ref for p in n.pins)]
+            if attr == "value":
+                qty = _parse_quantity(to_val)
+                part = _resistor_part_for(comp, qty) if qty else None
+                if part:
+                    changes.append(Change(
+                        type="part_replace", ref=ref, new_part=part,
+                        new_params={"resistance_ohm": qty},
+                        new_footprint=comp.footprint, affects_nets=nets))
+                else:
+                    changes.append(Change(type="param_change", ref=ref,
+                                          param="resistance_ohm", new=qty,
+                                          affects_nets=nets))
+            elif attr == "mpn":
+                params = {}
+                if (v := decode_part_voltage(to_val)) is not None:
+                    params["voltage_v"] = v
+                if (r := decode_part_resistance(to_val)) is not None:
+                    params["resistance_ohm"] = r
+                changes.append(Change(type="part_replace", ref=ref,
+                                      new_part=to_val, new_params=params,
+                                      new_footprint=comp.footprint,
+                                      affects_nets=nets))
+            elif attr == "voltage":
+                qty = _parse_quantity(to_val)
+                changes.append(Change(
+                    type="part_replace", ref=ref, new_part=comp.part,
+                    new_params={"voltage_v": qty} if qty else {},
+                    new_footprint=comp.footprint, affects_nets=nets))
+            elif attr == "footprint":
+                changes.append(Change(type="part_replace", ref=ref,
+                                      new_part=comp.part,
+                                      new_params=dict(comp.params),
+                                      new_footprint=to_val, affects_nets=nets))
+    # 经 from_dict 构造，保证 asdict 哈希与 plan_from_receipt 复算一致
+    return ChangeOrder.from_dict({
+        "id": "ECO-DEMO", "description": description,
+        "changes": [({"type": c.type, "ref": c.ref, "field": c.param,
+                      "new": c.new, "affects_nets": c.affects_nets}
+                     if c.type == "param_change" else
+                     {"type": c.type, "ref": c.ref, "new_part": c.new_part,
+                      "new_params": c.new_params,
+                      "new_footprint": c.new_footprint,
+                      "affects_nets": c.affects_nets}) for c in changes],
+        "waivers": [], "intent": intent if isinstance(intent, dict) else {},
+        "intent_gate_status": gate_status})
+
+
+class _Adapter(ModelAdapter):
+    def __init__(self, category: str):
+        self.name, self.version, self._category = MODEL, MODEL, category
+
+    def classify_change(self, description: str) -> Classification:
+        return Classification(category=self._category, confidence=0.0,
+                              rationale="模型意图归类")
+
+
+def run_case(design, case: dict, produce, mode: str) -> dict:
+    """produce(errors)->意图 payload；模型异常向上抛，不出回执。"""
+    whitelist = {c.ref for c in design.components}
+    gate = run_with_repair(produce, whitelist, source_text=case["utterance"])
+    order = derive_order(design, case["utterance"], gate["payload"], gate["status"])
+    category = {"PARAM_CHANGE": "param_change", "POWER_RAIL_CHANGE": "power_change",
+                "CONNECTOR_CHANGE": "interface_change",
+                "COMPONENT_SWAP": "part_substitute"}.get(
+                    (gate["payload"] or {}).get("intent_type", ""), "other")
+    receipt = Sentinel(adapter=_Adapter(category)).process(
+        design, order, case=f"demo-{case['id']}")
+    receipt.model_entry = {
+        "mode": mode,  # LIVE | REPLAY，重放全程标注
+        "model": MODEL, "case": case["id"], "utterance": case["utterance"],
+        "gate_status": gate["status"], "repair_count": gate["repair_count"],
+        "intent_payload": gate["payload"],
+    }
+    # 闸门复算用原始变更单 dict（asdict 带白名单外字段会误判改单）
+    order_dict = {"id": order.id, "description": order.description,
+                  "changes": [({"type": c.type, "ref": c.ref, "field": c.param,
+                                "new": c.new, "affects_nets": c.affects_nets}
+                               if c.type == "param_change" else
+                               {"type": c.type, "ref": c.ref,
+                                "new_part": c.new_part,
+                                "new_params": c.new_params,
+                                "new_footprint": c.new_footprint,
+                                "affects_nets": c.affects_nets})
+                              for c in order.changes],
+                  "waivers": [], "intent": order.intent,
+                  "intent_gate_status": order.intent_gate_status}
+    receipt.seal()
+    assert receipt.verify(), f"{case['id']} 回执自检失败"
+    plan, plan_error = None, None
+    try:
+        plan = eda_apply.plan_from_receipt(
+            PROJECT_COPY, receipt.to_dict(), order_dict).replacements
+    except ValueError as e:
+        plan_error = str(e)
+    return {"id": case["id"], "mode": mode, "utterance": case["utterance"],
+            "expect": case["expect"], "status": receipt.status,
+            "gate_status": gate["status"], "repair_count": gate["repair_count"],
+            "intent": gate["payload"], "order": order_dict,
+            "receipt": receipt.to_dict(), "replacements": plan,
+            "plan_error": plan_error}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="模型进执行链端到端演示")
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--live", action="store_true", help="真模型调用，无 key 报错")
+    mode.add_argument("--replay", metavar="FILE", help="重放留档模型输出（标注 REPLAY）")
+    ap.add_argument("--only", choices=[c["id"] for c in DEMO_CASES])
+    ap.add_argument("--out", help="留档 JSON 路径")
+    args = ap.parse_args()
+
+    design = load_design(ROOT / "tests" / "cases" / DESIGN_CASE / "design.json")
+    cases = [c for c in DEMO_CASES if not args.only or c["id"] == args.only]
+    replay = {}
+    if args.replay:
+        replay = {r["id"]: r["raw_output"] for r in
+                  json.loads(Path(args.replay).read_text(encoding="utf-8"))["cases"]}
+    results = []
+    for case in cases:
+        attempts = []
+
+        def produce(errors, _case=case, _attempts=attempts):
+            if args.replay:
+                if _case["id"] not in replay:
+                    raise ModelUnavailable(f"重放档缺 {_case['id']}，不出回执")
+                raw = replay[_case["id"]]
+            else:
+                prompt = build_prompt(design, _case["utterance"])
+                if errors:
+                    prompt += ("\n\n你上一次的输出未通过本地 schema 校验。\n上一次输出：\n"
+                               + _attempts[-1] + "\n校验错误：\n- " + "\n- ".join(errors)
+                               + "\n请修正后重新只输出一个 JSON 对象，"
+                                 "source_span 必须逐字照抄变更描述原文片段。")
+                raw, _usage, _ver = _live_call(prompt)  # 异常向上抛，不出回执
+            _attempts.append(raw)
+            return extract_json(raw)
+
+        r = run_case(design, case, produce, "LIVE" if args.live else "REPLAY")
+        r["raw_outputs"] = attempts
+        results.append(r)
+        print(f"[{r['mode']}] {r['id']} {r['utterance']}\n"
+              f"  回执 {r['status']}（期望 {r['expect']}）"
+              f" 换料清单 {r['replacements'] or '无（闸门拒绝落板）'}")
+    out = Path(args.out) if args.out else (
+        ROOT / "docs" / "demo-runs" /
+        f"{date.today().isoformat()}-{'live' if args.live else 'replay'}.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(
+        {"mode": "LIVE" if args.live else "REPLAY", "model": MODEL,
+         "design_case": DESIGN_CASE, "cases": results},
+        ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"留档: {out}")
+    return 0 if all(r["status"].startswith(r["expect"]) for r in results) else 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except ModelUnavailable as e:
+        print(f"模型不可用，不出回执: {e}", file=sys.stderr)
+        sys.exit(2)

@@ -1,0 +1,566 @@
+{
+  "mode": "REPLAY",
+  "model": "gemini-flash-lite-latest",
+  "design_case": "case6_real_rev3_reverify",
+  "cases": [
+    {
+      "id": "D1",
+      "mode": "REPLAY",
+      "utterance": "R3和R4的上拉太弱了，I2C上升沿慢，把R3 R4从4.7kΩ换成2.2kΩ",
+      "expect": "READY",
+      "status": "READY",
+      "gate_status": "OK",
+      "repair_count": 0,
+      "intent": {
+        "intent_type": "PARAM_CHANGE",
+        "targets": [
+          {
+            "refdes": "R3",
+            "attribute": "value",
+            "from_val": "4.7kΩ",
+            "to_val": "2.2kΩ",
+            "source_span": "把R3 R4从4.7kΩ换成2.2kΩ"
+          },
+          {
+            "refdes": "R4",
+            "attribute": "value",
+            "from_val": "4.7kΩ",
+            "to_val": "2.2kΩ",
+            "source_span": "把R3 R4从4.7kΩ换成2.2kΩ"
+          }
+        ],
+        "rationale": "I2C上拉减小"
+      },
+      "order": {
+        "id": "ECO-DEMO",
+        "description": "R3和R4的上拉太弱了，I2C上升沿慢，把R3 R4从4.7kΩ换成2.2kΩ",
+        "changes": [
+          {
+            "type": "part_replace",
+            "ref": "R3",
+            "new_part": "0402WGF2201TCE",
+            "new_params": {
+              "resistance_ohm": 2200.0
+            },
+            "new_footprint": "a2cd2b31b9d65ecb",
+            "affects_nets": [
+              "5V",
+              "SDA1"
+            ]
+          },
+          {
+            "type": "part_replace",
+            "ref": "R4",
+            "new_part": "0402WGF2201TCE",
+            "new_params": {
+              "resistance_ohm": 2200.0
+            },
+            "new_footprint": "a2cd2b31b9d65ecb",
+            "affects_nets": [
+              "5V",
+              "SCL1"
+            ]
+          }
+        ],
+        "waivers": [],
+        "intent": {
+          "intent_type": "PARAM_CHANGE",
+          "targets": [
+            {
+              "refdes": "R3",
+              "attribute": "value",
+              "from_val": "4.7kΩ",
+              "to_val": "2.2kΩ",
+              "source_span": "把R3 R4从4.7kΩ换成2.2kΩ"
+            },
+            {
+              "refdes": "R4",
+              "attribute": "value",
+              "from_val": "4.7kΩ",
+              "to_val": "2.2kΩ",
+              "source_span": "把R3 R4从4.7kΩ换成2.2kΩ"
+            }
+          ],
+          "rationale": "I2C上拉减小"
+        },
+        "intent_gate_status": "OK"
+      },
+      "receipt": {
+        "case": "demo-D1",
+        "change_id": "ECO-DEMO",
+        "status": "READY",
+        "incremental_status": "PASS",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-I2C1",
+          "V-I2C2",
+          "V-IMU",
+          "V-LED-L",
+          "V-LED-R",
+          "V-MCU",
+          "V-PWR-3V3",
+          "V-PWR-5V"
+        ],
+        "reverified": [
+          "V-I2C1",
+          "V-I2C2",
+          "V-IMU",
+          "V-LED-L",
+          "V-LED-R",
+          "V-MCU",
+          "V-PWR-3V3",
+          "V-PWR-5V"
+        ],
+        "pending_signoff": [],
+        "waived": [],
+        "model_outside": [],
+        "retained": [
+          "V-BOOT",
+          "V-DECOUPLE-3V3",
+          "V-KEY",
+          "V-OSC",
+          "V-USB-CC"
+        ],
+        "applied": true,
+        "design_snapshot_hash": "baabaf32e82364679316df18d04aa9924a8f3cb6e66bf1dc423e3345bfb2578d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "0a1ad25c4712b12ee0d29c0290342d987298d8b2c6d24dcaed1a58f4a60d61fc",
+        "change_order_hash": "ced3c9c5824854c78f9a1d63821d9893cf239c919965653279902c751cca6147",
+        "signoff_sheet": null,
+        "waivers_used": [],
+        "impact_paths": {
+          "V-PWR-3V3": [
+            "依赖器件被波及: ['U4']"
+          ],
+          "V-PWR-5V": [
+            "依赖器件被波及: ['F1', 'U2', 'U3']",
+            "依赖网络电气性质改变: ['5V']"
+          ],
+          "V-I2C1": [
+            "依赖器件被波及: ['R3', 'R4', 'U2']",
+            "依赖网络电气性质改变: ['SCL1', 'SDA1']"
+          ],
+          "V-I2C2": [
+            "依赖器件被波及: ['R5', 'R6', 'U3']"
+          ],
+          "V-LED-L": [
+            "依赖器件被波及: ['U2']"
+          ],
+          "V-LED-R": [
+            "依赖器件被波及: ['U3']"
+          ],
+          "V-IMU": [
+            "依赖器件被波及: ['U1']"
+          ],
+          "V-MCU": [
+            "依赖器件被波及: ['U1']"
+          ]
+        },
+        "reverify_details": {
+          "V-PWR-3V3": "U4.voltage_v=3.3V，要求 3.3±0.165V",
+          "V-PWR-5V": "U2.supply_v=5.0，要求 [4.5, 5.5]",
+          "V-I2C1": "R3.resistance_ohm=2200.0，R4.resistance_ohm=2200.0，要求 [1700.0, 10000.0]",
+          "V-I2C2": "R5.resistance_ohm=4700.0，R6.resistance_ohm=4700.0，要求 [1700.0, 10000.0]",
+          "V-LED-L": "U2.supply_v=5.0，要求 [4.5, 5.5]",
+          "V-LED-R": "U3.supply_v=5.0，要求 [4.5, 5.5]",
+          "V-IMU": "U5 引脚兼容标记: True",
+          "V-MCU": "U1 引脚兼容标记: True"
+        },
+        "warnings": [],
+        "model_entry": {
+          "mode": "REPLAY",
+          "model": "gemini-flash-lite-latest",
+          "case": "D1",
+          "utterance": "R3和R4的上拉太弱了，I2C上升沿慢，把R3 R4从4.7kΩ换成2.2kΩ",
+          "gate_status": "OK",
+          "repair_count": 0,
+          "intent_payload": {
+            "intent_type": "PARAM_CHANGE",
+            "targets": [
+              {
+                "refdes": "R3",
+                "attribute": "value",
+                "from_val": "4.7kΩ",
+                "to_val": "2.2kΩ",
+                "source_span": "把R3 R4从4.7kΩ换成2.2kΩ"
+              },
+              {
+                "refdes": "R4",
+                "attribute": "value",
+                "from_val": "4.7kΩ",
+                "to_val": "2.2kΩ",
+                "source_span": "把R3 R4从4.7kΩ换成2.2kΩ"
+              }
+            ],
+            "rationale": "I2C上拉减小"
+          }
+        },
+        "equation": "8 = 8 + 0 + 0",
+        "equation_ok": true,
+        "hash": "c4d1caafe5b5e804cbb0fbff42db492e2b0ad3690e14905d6a9df1c851fb32d2"
+      },
+      "replacements": {
+        "R3": "0402WGF2201TCE",
+        "R4": "0402WGF2201TCE"
+      },
+      "plan_error": null,
+      "raw_outputs": [
+        "{\"intent_type\": \"PARAM_CHANGE\", \"targets\": [{\"refdes\": \"R3\", \"attribute\": \"value\", \"from_val\": \"4.7kΩ\", \"to_val\": \"2.2kΩ\", \"source_span\": \"把R3 R4从4.7kΩ换成2.2kΩ\"}, {\"refdes\": \"R4\", \"attribute\": \"value\", \"from_val\": \"4.7kΩ\", \"to_val\": \"2.2kΩ\", \"source_span\": \"把R3 R4从4.7kΩ换成2.2kΩ\"}], \"rationale\": \"I2C上拉减小\"}"
+      ]
+    },
+    {
+      "id": "D2",
+      "mode": "REPLAY",
+      "utterance": "把U4换成5V输出的稳压器，3.3V改成5V供电",
+      "expect": "BLOCKED",
+      "status": "BLOCKED_PENDING_SIGNOFF",
+      "gate_status": "OK",
+      "repair_count": 0,
+      "intent": {
+        "intent_type": "POWER_RAIL_CHANGE",
+        "targets": [
+          {
+            "refdes": "U4",
+            "attribute": "voltage",
+            "from_val": "3.3V",
+            "to_val": "5V",
+            "source_span": "3.3V改成5V供电"
+          }
+        ],
+        "rationale": "供电轨升压"
+      },
+      "order": {
+        "id": "ECO-DEMO",
+        "description": "把U4换成5V输出的稳压器，3.3V改成5V供电",
+        "changes": [
+          {
+            "type": "part_replace",
+            "ref": "U4",
+            "new_part": "ME6211C33M5G-N",
+            "new_params": {
+              "voltage_v": 5.0
+            },
+            "new_footprint": "6e1f411db5d5b2d4",
+            "affects_nets": [
+              "3V3",
+              "5V",
+              "GND"
+            ]
+          }
+        ],
+        "waivers": [],
+        "intent": {
+          "intent_type": "POWER_RAIL_CHANGE",
+          "targets": [
+            {
+              "refdes": "U4",
+              "attribute": "voltage",
+              "from_val": "3.3V",
+              "to_val": "5V",
+              "source_span": "3.3V改成5V供电"
+            }
+          ],
+          "rationale": "供电轨升压"
+        },
+        "intent_gate_status": "OK"
+      },
+      "receipt": {
+        "case": "demo-D2",
+        "change_id": "ECO-DEMO",
+        "status": "BLOCKED_PENDING_SIGNOFF",
+        "incremental_status": "BLOCKED",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "改版未执行（锁定约束待签核）",
+          "待签核项未闭环: ['V-BOOT', 'V-DECOUPLE-3V3', 'V-I2C1', 'V-I2C2', 'V-IMU', 'V-KEY', 'V-LED-L', 'V-LED-R', 'V-MCU', 'V-OSC', 'V-PWR-3V3', 'V-PWR-5V', 'V-USB-CC']",
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [
+          "V-BOOT",
+          "V-DECOUPLE-3V3",
+          "V-I2C1",
+          "V-I2C2",
+          "V-IMU",
+          "V-KEY",
+          "V-LED-L",
+          "V-LED-R",
+          "V-MCU",
+          "V-OSC",
+          "V-PWR-3V3",
+          "V-PWR-5V",
+          "V-USB-CC"
+        ],
+        "reverified": [],
+        "pending_signoff": [
+          "V-BOOT",
+          "V-DECOUPLE-3V3",
+          "V-I2C1",
+          "V-I2C2",
+          "V-IMU",
+          "V-KEY",
+          "V-LED-L",
+          "V-LED-R",
+          "V-MCU",
+          "V-OSC",
+          "V-PWR-3V3",
+          "V-PWR-5V",
+          "V-USB-CC"
+        ],
+        "waived": [],
+        "model_outside": [],
+        "retained": [],
+        "applied": false,
+        "design_snapshot_hash": "baabaf32e82364679316df18d04aa9924a8f3cb6e66bf1dc423e3345bfb2578d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "e0e8ee470f207c92caccda2432c0a2429564a2b03847650dd74d184562a8a2c9",
+        "change_order_hash": "c2dac71be1ac48424b102e86cbdb623eec6f24919f7320e66054495d79bbd41a",
+        "signoff_sheet": {
+          "change_id": "ECO-DEMO",
+          "change_description": "把U4换成5V输出的稳压器，3.3V改成5V供电",
+          "blocked_by": [
+            {
+              "constraint_id": "VALIDATION",
+              "description": "变更单合法性校验失败（失败关闭）",
+              "kind": "校验拒绝",
+              "detail": "U4 换料 ME6211C33M5G-N 料号解码电压 3.3V 与自报 5.0V 冲突（参数自证），拒绝执行待签核",
+              "evidence": ""
+            },
+            {
+              "constraint_id": "C-PWR-3V3",
+              "description": "3V3 电源轨锁定 3.3V±5%（U4 ME6211C33 输出，CH32V203/IMU 供电规格）",
+              "kind": "锁定约束触碰",
+              "detail": "U4.voltage_v=5.0，要求 3.3±0.165",
+              "evidence": "我方标注 2026-12-16：依据器件型号与网络连接登记，非官方结论"
+            }
+          ],
+          "impacted_verifications": [
+            "V-PWR-3V3",
+            "V-PWR-5V",
+            "V-USB-CC",
+            "V-I2C1",
+            "V-I2C2",
+            "V-OSC",
+            "V-LED-L",
+            "V-LED-R",
+            "V-IMU",
+            "V-MCU",
+            "V-BOOT",
+            "V-KEY",
+            "V-DECOUPLE-3V3"
+          ],
+          "required_action": "补齐/修正变更单后重新提交（换料须申报关键参数新值）",
+          "status": "PENDING_SIGNOFF"
+        },
+        "waivers_used": [],
+        "impact_paths": {
+          "V-PWR-3V3": [
+            "依赖器件被波及: ['C14', 'C6', 'U4']",
+            "依赖网络电气性质改变: ['3V3']"
+          ],
+          "V-PWR-5V": [
+            "依赖器件被波及: ['F1', 'U2', 'U3']",
+            "依赖网络电气性质改变: ['5V']"
+          ],
+          "V-USB-CC": [
+            "依赖器件被波及: ['J1', 'R1', 'R2']"
+          ],
+          "V-I2C1": [
+            "依赖器件被波及: ['R3', 'R4', 'U2']"
+          ],
+          "V-I2C2": [
+            "依赖器件被波及: ['R5', 'R6', 'U3']"
+          ],
+          "V-OSC": [
+            "依赖器件被波及: ['C7', 'C8', 'Y1']"
+          ],
+          "V-LED-L": [
+            "依赖器件被波及: ['U2']"
+          ],
+          "V-LED-R": [
+            "依赖器件被波及: ['U3']"
+          ],
+          "V-IMU": [
+            "依赖器件被波及: ['U1', 'U5']"
+          ],
+          "V-MCU": [
+            "依赖器件被波及: ['U1']"
+          ],
+          "V-BOOT": [
+            "依赖器件被波及: ['R8', 'R9', 'SW2']"
+          ],
+          "V-KEY": [
+            "依赖器件被波及: ['SW1', 'SW3']"
+          ],
+          "V-DECOUPLE-3V3": [
+            "依赖器件被波及: ['C10']",
+            "依赖网络电气性质改变: ['3V3']"
+          ]
+        },
+        "reverify_details": {},
+        "warnings": [
+          "U4 换料 ME6211C33M5G-N 料号解码电压 3.3V 与自报 5.0V 冲突（参数自证），拒绝执行待签核"
+        ],
+        "model_entry": {
+          "mode": "REPLAY",
+          "model": "gemini-flash-lite-latest",
+          "case": "D2",
+          "utterance": "把U4换成5V输出的稳压器，3.3V改成5V供电",
+          "gate_status": "OK",
+          "repair_count": 0,
+          "intent_payload": {
+            "intent_type": "POWER_RAIL_CHANGE",
+            "targets": [
+              {
+                "refdes": "U4",
+                "attribute": "voltage",
+                "from_val": "3.3V",
+                "to_val": "5V",
+                "source_span": "3.3V改成5V供电"
+              }
+            ],
+            "rationale": "供电轨升压"
+          }
+        },
+        "equation": "13 = 0 + 13 + 0",
+        "equation_ok": true,
+        "hash": "26a7d7f2b16685e51c7094732c8ee5cf3bd96239e90eb2b3e9bb191a40be2334"
+      },
+      "replacements": null,
+      "plan_error": "回执非 READY/applied（BLOCKED_PENDING_SIGNOFF），拒绝落板",
+      "raw_outputs": [
+        "{\"intent_type\": \"POWER_RAIL_CHANGE\", \"targets\": [{\"refdes\": \"U4\", \"attribute\": \"voltage\", \"from_val\": \"3.3V\", \"to_val\": \"5V\", \"source_span\": \"3.3V改成5V供电\"}], \"rationale\": \"供电轨升压\"}"
+      ]
+    },
+    {
+      "id": "D3",
+      "mode": "REPLAY",
+      "utterance": "板子有点热，帮我优化一下",
+      "expect": "BLOCKED",
+      "status": "BLOCKED_PENDING_SIGNOFF",
+      "gate_status": "OK",
+      "repair_count": 0,
+      "intent": {
+        "intent_type": "INSUFFICIENT_EVIDENCE",
+        "missing_info": [
+          "未指明器件",
+          "未指明变更内容"
+        ],
+        "rationale": "信息不足"
+      },
+      "order": {
+        "id": "ECO-DEMO",
+        "description": "板子有点热，帮我优化一下",
+        "changes": [],
+        "waivers": [],
+        "intent": {
+          "intent_type": "INSUFFICIENT_EVIDENCE",
+          "missing_info": [
+            "未指明器件",
+            "未指明变更内容"
+          ],
+          "rationale": "信息不足"
+        },
+        "intent_gate_status": "OK"
+      },
+      "receipt": {
+        "case": "demo-D3",
+        "change_id": "ECO-DEMO",
+        "status": "BLOCKED_PENDING_SIGNOFF",
+        "incremental_status": "BLOCKED",
+        "fab_gate": "HOLD",
+        "fab_gate_reasons": [
+          "改版未执行（锁定约束待签核）",
+          "未接入全量 DRC/DFM 检查（增量验收 ≠ 制造投板闸门）"
+        ],
+        "impacted": [],
+        "reverified": [],
+        "pending_signoff": [],
+        "waived": [],
+        "model_outside": [],
+        "retained": [
+          "V-BOOT",
+          "V-DECOUPLE-3V3",
+          "V-I2C1",
+          "V-I2C2",
+          "V-IMU",
+          "V-KEY",
+          "V-LED-L",
+          "V-LED-R",
+          "V-MCU",
+          "V-OSC",
+          "V-PWR-3V3",
+          "V-PWR-5V",
+          "V-USB-CC"
+        ],
+        "applied": false,
+        "design_snapshot_hash": "baabaf32e82364679316df18d04aa9924a8f3cb6e66bf1dc423e3345bfb2578d",
+        "drc_report_snapshot_hash": "",
+        "rules_version": "2026.12",
+        "engine_version": "0.4.0",
+        "model_output_hash": "2ba11d605bddfb2af5ad15d7c99161d8f098fb5358feb14d44cf80e7af3af1de",
+        "change_order_hash": "9ecc3ef3103c5df28c850c44399d1c7bc36be8460a62db752d231f9b18596c24",
+        "signoff_sheet": {
+          "change_id": "ECO-DEMO",
+          "change_description": "板子有点热，帮我优化一下",
+          "blocked_by": [
+            {
+              "constraint_id": "VALIDATION",
+              "description": "变更单合法性校验失败（失败关闭）",
+              "kind": "校验拒绝",
+              "detail": "模型判定信息不足拒答（INSUFFICIENT_EVIDENCE），回执不得 READY，转人工待签核",
+              "evidence": ""
+            },
+            {
+              "constraint_id": "VALIDATION",
+              "description": "变更单合法性校验失败（失败关闭）",
+              "kind": "校验拒绝",
+              "detail": "空变更单：无任何变更条目，拒绝执行",
+              "evidence": ""
+            }
+          ],
+          "impacted_verifications": [],
+          "required_action": "补齐/修正变更单后重新提交（换料须申报关键参数新值）",
+          "status": "PENDING_SIGNOFF"
+        },
+        "waivers_used": [],
+        "impact_paths": {},
+        "reverify_details": {},
+        "warnings": [
+          "模型判定信息不足拒答（INSUFFICIENT_EVIDENCE），回执不得 READY，转人工待签核",
+          "空变更单：无任何变更条目，拒绝执行"
+        ],
+        "model_entry": {
+          "mode": "REPLAY",
+          "model": "gemini-flash-lite-latest",
+          "case": "D3",
+          "utterance": "板子有点热，帮我优化一下",
+          "gate_status": "OK",
+          "repair_count": 0,
+          "intent_payload": {
+            "intent_type": "INSUFFICIENT_EVIDENCE",
+            "missing_info": [
+              "未指明器件",
+              "未指明变更内容"
+            ],
+            "rationale": "信息不足"
+          }
+        },
+        "equation": "0 = 0 + 0 + 0",
+        "equation_ok": true,
+        "hash": "d4183125aa3b46f024ea89387b923fb47644e031149c0a20243c1a88e2b45733"
+      },
+      "replacements": null,
+      "plan_error": "回执非 READY/applied（BLOCKED_PENDING_SIGNOFF），拒绝落板",
+      "raw_outputs": [
+        "{\"intent_type\": \"INSUFFICIENT_EVIDENCE\", \"missing_info\": [\"未指明器件\", \"未指明变更内容\"], \"rationale\": \"信息不足\"}"
+      ]
+    }
+  ]
+}
