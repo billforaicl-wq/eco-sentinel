@@ -103,8 +103,19 @@ class TestStepsAndSummary(unittest.TestCase):
     def test_step_order(self):
         names = [s["step"] for s in build_js_steps(PLAN)]
         self.assertEqual(names, ["baseline_export", "backup_pcb_only", "replace_parts",
-                                 "import_changes", "restore_pcb_only_check", "save",
+                                 "sch_add_pcb_only", "import_changes",
+                                 "modify_restore_pose", "save",
                                  "reopen_verify_export"])
+
+    def test_u6_restore_via_schematic_add_not_pcb_create(self):
+        steps = {s["step"]: s["js"] for s in build_js_steps(PLAN)}
+        add = steps["sch_add_pcb_only"]
+        self.assertIn("sch_PrimitiveComponent.create", add)
+        self.assertIn("libraryUuid", add)
+        self.assertIn("lib_Device.search", add)
+        self.assertNotIn("pcb_PrimitiveComponent.create", "".join(steps.values()))
+        self.assertIn("pcb_PrimitiveComponent.modify", steps["modify_restore_pose"])
+        self.assertIn("BACKUP", steps["modify_restore_pose"])
 
     def test_summary_hold_even_when_ok(self):
         s = summarize(PLAN, reconcile_bom(BASE_BOM, after_bom(), PLAN),

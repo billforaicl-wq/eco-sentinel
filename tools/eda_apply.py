@@ -8,15 +8,18 @@
    原理图无此器件，导入按原理图同步即被删（存量「网表不一致」疑因）；
 3. 保存关会话重开，改动持久。
 
-U6 处理选定方案：导入前备份 U6 全部属性 → 导入后核查 → 缺失则按备份
-在 PCB 层重建 → 重建后再次对账；重建失败则失败关闭（回执 BLOCKED、
-fab_gate 恒 HOLD），绝不静默丢件。重建一步待 Mac 实跑验证（见 README G8），
-在此之前本脚本的对账逻辑以 mock 导出数据测试覆盖，驱动部分生成
-CLI invoke 的 JS 步骤，Mac 实跑另行执行。
+U6 处理定版方案（Mac 全闭环实跑已验证，2026-12-22）：导入前备份 U6
+全部属性（位姿/层/料号）→ 在原理图用系统库 libraryUuid add 同器件 →
+importChanges 同步到 PCB（U6 不再被删）→ modify 把 PCB 上 U6 位姿改回
+备份值 → 对账。替掉旧的 PCB 层 create 重建路径（PCB create 与原理图
+不一致会留存量网表错误）。任一步失败失败关闭（回执 BLOCKED、
+fab_gate 恒 HOLD），绝不静默丢件。实跑结果：295 件含 U6 恢复、
+网络 74 不变、DRC failed 1→passed 0（存量网表不一致随 U6 入原理图消除）。
 
 闭环步骤：副本英文无空格路径 → 基线导出(BOM/网表/DRC) → 备份 U6 →
-replace 换料 → importChanges → U6 恢复核查 → 保存 → 关会话重开 →
-重新导出 → BOM/网表对账（只变目标器件）→ DRC 差分展示。
+replace 换料 → 原理图 add U6（系统库 libraryUuid）→ importChanges →
+modify 回备份位姿 → 保存 → 关会话重开 → 重新导出 →
+BOM/网表对账（只变目标器件）→ DRC 差分展示。
 
 DRC 差分口径（Claude 终审定版）：身份键 = 规则 + 层 + 位号/焊盘，
 多重集合（Counter）差分，不用坐标分桶、不用 globalIndex 序号；
@@ -148,7 +151,7 @@ def drc_diff(baseline_report: dict, after_report: dict) -> dict:
 
 def build_js_steps(plan: ApplyPlan) -> list[dict]:
     """生成有序步骤；每步 JS 经 `lceda-pro invoke --session <SID> --code-file` 执行。
-    顺序即闭环：基线 → 备份U6 → 换料 → 导入 → U6恢复核查 → 保存 → (重开后)复导出。"""
+    顺序即闭环：基线 → 备份U6 → 换料 → 原理图add U6 → 导入 → modify回位姿 → 保存 → (重开后)复导出。"""
     targets = json.dumps(sorted(plan.replacements))
     pcb_only = json.dumps(plan.pcb_only_designators)
     repl = json.dumps(plan.replacements)
@@ -178,16 +181,36 @@ for (const [des, part] of Object.entries(repl)) {{
 }}
 return out;
 """},
+        {"step": "sch_add_pcb_only", "js": f"""
+// U6 恢复定版：原理图 add（系统库 libraryUuid），不用 PCB create
+const want = {pcb_only};
+const out = {{}};
+for (const des of want) {{
+  const part = BACKUP[des] && BACKUP[des].part;  // backup_pcb_only 备份料号
+  const found = await eda.lib_Device.search(part);
+  if (!found || !found.length) {{ out[des] = 'LIB_NOT_FOUND'; continue; }}
+  out[des] = await eda.sch_PrimitiveComponent.create({{
+    libraryUuid: found[0].libraryUuid, designator: des}});
+}}
+return out;
+"""},
         {"step": "import_changes", "js": """
 return await eda.pcb_Document.importChanges(true);
 """},
-        {"step": "restore_pcb_only_check", "js": f"""
+        {"step": "modify_restore_pose", "js": f"""
+// importChanges 后 U6 已在 PCB，modify 位姿回备份值并核查在位
 const want = {pcb_only};
 const pc = await eda.pcb_PrimitiveComponent.getAll();
-const present = pc.map(c => c.designator);
-return {{missing: want.filter(d => !present.includes(d))}};
-// missing 非空时按 backup_pcb_only 备份属性在 PCB 层重建，重建后重跑本步核查；
-// 重建失败 → 失败关闭，不保存为已落板。
+const out = {{}};
+for (const des of want) {{
+  const c = pc.find(x => x.designator === des);
+  if (!c) {{ out[des] = 'MISSING_AFTER_IMPORT'; continue; }}
+  const b = BACKUP[des];
+  out[des] = await eda.pcb_PrimitiveComponent.modify(c.primitiveId,
+    {{x: b.x, y: b.y, rotation: b.rotation, layer: b.layer}});
+}}
+return out;
+// 任一 MISSING/失败 → 失败关闭，不保存为已落板。
 """},
         {"step": "save", "js": """
 return await eda.dmt_EditorControl.save();
