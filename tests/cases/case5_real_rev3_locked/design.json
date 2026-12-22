@@ -5597,12 +5597,12 @@
   {
    "id": "C-I2C-PULLUP",
    "level": "adjustable",
-   "description": "I2C 上拉电阻 R3/R4/R5/R6 建议 1.53k–10kΩ（HT16K33A 总线，上拉接 5V 轨，Rp(min)=(5-0.4)/3mA≈1.53kΩ）",
+   "description": "I2C 上拉电阻 R3/R4/R5/R6 建议 1.7k–10kΩ（HT16K33A 总线，上拉接 5V 轨，按 5.5V 上限 Rp(min)=(5.5-0.4)/3mA=1.7kΩ）",
    "rule": {
     "type": "param_range",
     "ref": "R3",
     "param": "resistance_ohm",
-    "min": 1533,
+    "min": 1700,
     "max": 10000,
     "refs": [
      "R3",
@@ -5726,7 +5726,7 @@
     "type": "param_range",
     "ref": "R3",
     "param": "resistance_ohm",
-    "min": 1533,
+    "min": 1700,
     "max": 10000,
     "refs": [
      "R3",
@@ -5754,7 +5754,7 @@
     "type": "param_range",
     "ref": "R5",
     "param": "resistance_ohm",
-    "min": 1533,
+    "min": 1700,
     "max": 10000,
     "refs": [
      "R5",

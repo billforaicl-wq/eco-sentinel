@@ -90,8 +90,24 @@ def part_family(part: str):
 # 前三位有效数字、第四位十进制指数（4701=470×10=4.7kΩ，
 # 2201=2.2kΩ，1005=100×10^5=10MΩ）。只登记已核编码规则。
 _RESISTOR_PATTERNS = (
-    re.compile(r"^(?:0402WGF|0603WAF|0603WGF|0805W8F|1206W4F)(\d{3})(\d)"),
+    # 锚尾：编造尾缀（0402WGF2201ZZZ）解不出阻值 -> 无独立证据待签核
+    re.compile(r"^(?:0402WGF|0603WAF|0603WGF|0805W8F|1206W4F)(\d{3})(\d)(?:TCE)?$"),
 )
+
+
+_PKG_RE = re.compile(r"(0402|0603|0805|1206)")
+
+
+def part_package(part: str):
+    """料号封装前缀（0402/0603/...），无则 None。"""
+    m = _PKG_RE.match(part or "")
+    return m.group(1) if m else None
+
+
+def footprint_package(footprint: str):
+    """封装名内含的封装码（R0402->0402），哈希型封装名返回 None。"""
+    m = _PKG_RE.search(footprint or "")
+    return m.group(1) if m else None
 
 
 def decode_part_resistance(part: str):

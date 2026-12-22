@@ -51,10 +51,10 @@ class TestReconcile(unittest.TestCase):
         self.assertFalse(rec["ok"])
         self.assertTrue(any("U6" in p for p in rec["problems"]))
 
-    def test_u6_restored_passes(self):
+    def test_u6_missing_no_restored_exemption(self):
+        # Opus5.6：restored 豁免已删，U6 真丢必须判失败
         bom = [r for r in after_bom() if r["designator"] != "U6"]
-        rec = reconcile_bom(BASE_BOM, bom, PLAN, restored={"U6"})
-        self.assertTrue(rec["ok"], rec)
+        self.assertFalse(reconcile_bom(BASE_BOM, bom, PLAN)["ok"])
 
     def test_non_target_tamper_detected(self):
         bom = after_bom()
@@ -110,7 +110,7 @@ class TestStepsAndSummary(unittest.TestCase):
     def test_u6_restore_via_schematic_add_not_pcb_create(self):
         steps = {s["step"]: s["js"] for s in build_js_steps(PLAN)}
         add = steps["sch_add_pcb_only"]
-        self.assertIn("sch_PrimitiveComponent.create", add)
+        self.assertIn("sch_SourcePrimitiveComponent.add", add)
         self.assertIn("libraryUuid", add)
         self.assertIn("lib_Device.search", add)
         self.assertNotIn("pcb_PrimitiveComponent.create", "".join(steps.values()))

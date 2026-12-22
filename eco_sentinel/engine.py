@@ -11,7 +11,7 @@ import math
 from dataclasses import asdict
 
 from .adapters import (ModelAdapter, RuleEngineAdapter, _parse_quantity,
-                       decode_part_resistance, decode_part_voltage,
+                       decode_part_resistance, decode_part_voltage, footprint_package, part_package,
                        mentioned_refdes, part_family, quantities_in_text,
                        validate_intent)
 from .constraints import find_touches, make_signoff_sheet, validate_constraint_ledger
@@ -282,6 +282,17 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
         errors.append("空变更单：无任何变更条目，拒绝执行")
         return errors
     refs = {c.ref for c in design.components}
+    # 描述夹带（Opus5.6 三洞之三）：条目位号须在描述中出现（或写其
+    # 现料号），描述写 R3 R4 条目夹带 R5 一律停手，不靠意图对账兜底。
+    if order.description:
+        mentioned = mentioned_refdes(order.description, refs)
+        # 描述一个位号都没写时不判夹带（无意图口语由意图门/人工确认管）；
+        # 写了位号却夹带未写位号才停手。
+        for ch in order.changes if mentioned else []:
+            if ch.ref in refs and ch.ref not in mentioned \
+                    and design.component(ch.ref).part not in order.description:
+                errors.append(
+                    f"变更条目位号 {ch.ref} 未在变更描述中出现（疑似夹带），拒绝执行待签核")
     net_names = {n.name for n in design.nets}
     crit = _critical_params(design)
     for ch in order.changes:
@@ -334,6 +345,19 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
                 errors.append(
                     f"{ch.ref} 换料未申报 new_footprint（封装须显式申报，"
                     "同封装也要写明），拒绝执行待签核")
+            # 封装前缀比对（Opus5.6 三洞之一）：0603 料报 0402 封装
+            # （同封装申报绕过 footprint_mismatch）即停手。
+            pkg_new, pkg_old = part_package(ch.new_part), part_package(comp.part)
+            pkg_fp = footprint_package(ch.new_footprint)
+            if pkg_new and pkg_fp and pkg_new != pkg_fp:
+                errors.append(
+                    f"{ch.ref} 换料 {ch.new_part} 封装前缀 {pkg_new} 与申报封装 "
+                    f"{ch.new_footprint}（{pkg_fp}）不一致，拒绝执行待签核")
+            elif pkg_new and pkg_old and pkg_new != pkg_old \
+                    and ch.new_footprint == comp.footprint:
+                errors.append(
+                    f"{ch.ref} 换料 {ch.new_part} 封装 {pkg_new} 与原器件封装 "
+                    f"{pkg_old} 不同却申报同封装，拒绝执行待签核")
             # 料号解码对账（P0-3）：自报电压与料号编码冲突即停；
             # 电压类关键参数解不出编码即待签核，不许自证。
             decoded_v = decode_part_voltage(ch.new_part)
