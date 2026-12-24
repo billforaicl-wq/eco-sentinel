@@ -179,6 +179,20 @@ def render_receipt_card(r: dict) -> str:
 def render_report(receipts: list, title: str = "改版哨兵 ECO Sentinel · 可视化回执") -> str:
     cards = "\n".join(render_receipt_card(r) for r in receipts)
     passed = sum(1 for r in receipts if r.get("equation_ok"))
+    ready = sum(1 for r in receipts if str(r.get("status", "")).startswith("READY"))
+    blocked = sum(1 for r in receipts if "BLOCKED" in str(r.get("status", "")))
+    hero = f"""
+<section class="hero">
+  <div class="hero-title">别人帮你把板画出来，哨兵管你改版先过锁。</div>
+  <div class="hero-grid">
+    <div><b>{len(receipts)}</b><span>张回执</span></div>
+    <div><b>{passed}/{len(receipts)}</b><span>方程成立</span></div>
+    <div><b>{ready}</b><span>READY 增量通过</span></div>
+    <div><b>{blocked}</b><span>BLOCKED 停手签核</span></div>
+    <div><b>HOLD</b><span>投板闸门恒锁定</span></div>
+  </div>
+  <p class="muted">语义归大模型，风控归确定性：触锁停手、证据不齐不放行、增量通过 ≠ 可直接投板。下方逐张核对影响项方程、复验读数、签核单与回执哈希。</p>
+</section>"""
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -221,6 +235,13 @@ def render_report(receipts: list, title: str = "改版哨兵 ECO Sentinel · 可
   .flip-back {{ background: #ffebe9; border: 1.5px solid #cf222e; color: #a40e26; transform: rotateY(180deg); }}
   .apply-btn {{ background: #eaeef2; color: #8c959f; border: 1px solid #d0d7de; border-radius: 6px; padding: 6px 14px; cursor: not-allowed; }}
   .stamp {{ display: inline-block; margin-left: 8px; color: #cf222e; border: 2px solid #cf222e; border-radius: 6px; padding: 2px 8px; font-weight: 700; transform: rotate(-4deg); }}
+  .hero {{ background: #0d2137; color: #fff; border-radius: 12px; padding: 22px; margin-bottom: 18px; }}
+  .hero-title {{ font-size: 24px; font-weight: 800; line-height: 1.35; }}
+  .hero-grid {{ display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 16px 0 8px; }}
+  .hero-grid div {{ background: rgba(255,255,255,.08); border-radius: 8px; padding: 10px; text-align: center; }}
+  .hero-grid b {{ display: block; font-size: 20px; }} .hero-grid span {{ font-size: 12px; opacity: .85; }}
+  .hero .muted {{ color: #c9d6e3; }}
+  @media (max-width: 720px) {{ .hero-grid {{ grid-template-columns: repeat(2, 1fr); }} .cols {{ grid-template-columns: 1fr; }} }}
   .replay {{ margin-top: 8px; background: #fff; border: 1px solid #d0d7de; border-radius: 6px; padding: 4px 12px; cursor: pointer; }}
 
 </style>
@@ -228,6 +249,7 @@ def render_report(receipts: list, title: str = "改版哨兵 ECO Sentinel · 可
 <body>
 <h1>{_esc(title)}</h1>
 <p class="sub">嘉立创EDA AI生态热身赛 · 共 {len(receipts)} 张回执，方程成立 {passed} 张。回执方程：影响项按 ID 划分为已复验 + 待签核 + 豁免（互斥且穷尽）；哈希为回执核心字段规范化 JSON 的 SHA-256，绑定设计快照与版本信息，证明一致性与未篡改，不证明结论正确。</p>
+{hero}
 {cards}
 </body>
 </html>

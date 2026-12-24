@@ -39,6 +39,8 @@ def main() -> int:
     evil = dict(receipts[0])
     evil["case"] = "<script>alert(1)</script>"
     assert "<script>alert(1)</script>" not in render_report([evil]), "HTML 未转义"
+    assert "哨兵管你改版先过锁" in page, "报告首屏未渲染"
+    assert "投板闸门恒锁定" in page, "报告首屏闸门未渲染"
     print("PASS test_report：7 张回执渲染、签核单/豁免/篡改徽章/转义全过")
     return 0
 
