@@ -75,7 +75,9 @@ def validate_plan(plan: ApplyPlan) -> list[str]:
 # ---------- 落板闸门：只接受 READY+哈希+part_replace 回执 ----------
 
 def plan_from_receipt(project_copy: str, receipt: dict, order: dict,
-                      pcb_only_designators: list | None = None) -> ApplyPlan:
+                      pcb_only_designators: list | None = None,
+                      expected_design_snapshot_hash: str | None = None,
+                      project_file_hash: str | None = None) -> ApplyPlan:
     """换料清单只由回执驱动生成（Opus5.6 P0-3，写死 R3/R4 已删）。
 
     闸门：receipt.status 须 READY、applied、方程闭合；receipt.hash 须
@@ -88,11 +90,18 @@ def plan_from_receipt(project_copy: str, receipt: dict, order: dict,
                               .encode("utf-8")).hexdigest()
     if receipt.get("status") != "READY" or not receipt.get("applied"):
         raise ValueError(f"回执非 READY/applied（{receipt.get('status')}），拒绝落板")
+    if expected_design_snapshot_hash and receipt.get("design_snapshot_hash") != expected_design_snapshot_hash:
+        raise ValueError("回执绑定的设计快照与目标工程不一致（无关工程），拒绝落板")
+    if receipt.get("project_snapshot_hash") and project_file_hash \
+            and receipt["project_snapshot_hash"] != project_file_hash:
+        raise ValueError("回执绑定的工程文件哈希与副本不一致，拒绝落板")
+    if receipt.get("eda_applied"):
+        raise ValueError("回执已标记落板，禁止重复落板")
     if receipt.get("pending_signoff") or receipt.get("waived"):
         raise ValueError("回执有待签核/豁免项，拒绝落板")
     core_keys = ("case", "change_id", "status", "incremental_status", "fab_gate",
                  "fab_gate_reasons", "impacted", "reverified", "pending_signoff",
-                 "waived", "model_outside", "retained", "applied",
+                 "waived", "model_outside", "retained", "applied", "eda_applied", "project_snapshot_hash",
                  "design_snapshot_hash", "drc_report_snapshot_hash", "rules_version",
                  "engine_version", "model_output_hash", "change_order_hash",
                  "signoff_sheet", "waivers_used", "impact_paths", "reverify_details",
@@ -202,13 +211,15 @@ def drc_diff(baseline_report: dict, after_report: dict) -> dict:
 
 # ---------- CLI invoke JS 步骤生成（Mac 实跑） ----------
 
-def build_js_steps(plan: ApplyPlan) -> list[dict]:
+def build_js_steps(plan: ApplyPlan, project_id: str = "", backup: dict | None = None,
+                   schematic_has_pcb_only: bool = False) -> list[dict]:
     """生成有序步骤；每步 JS 经 `lceda-pro invoke --session <SID> --code-file` 执行。
     顺序即闭环：基线 → 备份U6 → 换料 → 原理图add U6 → 导入 → modify回位姿 → 保存 → (重开后)复导出。"""
     targets = json.dumps(sorted(plan.replacements))
     pcb_only = json.dumps(plan.pcb_only_designators)
     repl = json.dumps(plan.replacements)
-    return [
+    header = f"const projectId = {json.dumps(project_id)};\nconst BACKUP = {json.dumps(backup or {})};\n"
+    steps = [
         {"step": "baseline_export", "js": f"""
 const bom = await eda.pcb_ManufactureData.getBomFile();
 const nets = await eda.pcb_Net.getAllNets();
@@ -291,6 +302,11 @@ const drc = await eda.pcb_Drc.checkDetailed();
 return {{bom: String(bom), nets, drc}};
 """},
     ]
+    if schematic_has_pcb_only:  # B1：U6已在原理图，不再add一次
+        steps = [x for x in steps if x["step"] != "sch_add_pcb_only"]
+    for x in steps:
+        x["js"] = header + x["js"]
+    return steps
 
 
 def summarize(plan: ApplyPlan, bom_rec: dict, net_rec: dict, drc: dict) -> dict:

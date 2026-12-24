@@ -1,0 +1,62 @@
+ARCHIVED /Users/bill/lceda-full/archive-rev3copy-20261222044741
+===== RUN 1 =====
+CLEAN_HASH eba66527fe7da35f4ed1c98c41ff2b30c3366ef10e3890b9925cd1e041615cb3  /Users/bill/lceda-b0b1/run1/prompt-badge-4layer.eprj3
+OPEN={"ok":true,"value":{"sessionId":"cd164a7f-ea34-40c9-aeb3-c7110b5afe5d","renderId":1,"path":"/Users/bill/lceda-b0b1/run1/prompt-badge-4layer.eprj3","headless":false},"logs":[],"durationMs":598}
+SID=cd164a7f-ea34-40c9-aeb3-c7110b5afe5d
+INVOKE_EXIT:0 -> /Users/bill/Desktop/01 项目文件夹/嘉立创改版哨兵/eda-b0-run1.json
+PASS= True RECON= {"baseCount": 295, "afterCount": 295, "changed": [], "problems": [], "netsSame": true, "baseDrc": {"state": "failed", "total": 1}, "afterDrc": {"state": "passed", "total": 0}, "u6After": {"name": "", "x": 1905, "y": -1805, "layer": 2, "rot": 180}}
+
+{"ok":true,"value":{"sessionId":"cd164a7f-ea34-40c9-aeb3-c7110b5afe5d","status":"closed","headless":false},"logs":[],"durationMs":18}
+
+OPEN={"ok":true,"value":{"sessionId":"28a48bf1-5778-41f6-9f82-e1a836c64a7d","renderId":2,"path":"/Users/bill/lceda-b0b1/run1/prompt-badge-4layer.eprj3","headless":false},"logs":[],"durationMs":367}
+SID=28a48bf1-5778-41f6-9f82-e1a836c64a7d
+INVOKE_EXIT:0 -> /Users/bill/Desktop/01 项目文件夹/嘉立创改版哨兵/eda-b0-run1-verify.json
+PASS= None RECON= null
+
+{"ok":true,"value":{"sessionId":"28a48bf1-5778-41f6-9f82-e1a836c64a7d","status":"closed","headless":false},"logs":[],"durationMs":3}
+
+OPEN={"ok":true,"value":{"sessionId":"a86003c4-b6c9-4387-87dc-cefd6c0150d1","renderId":3,"path":"/Users/bill/lceda-b0b1/run1/prompt-badge-4layer.eprj3","headless":false},"logs":[],"durationMs":1143}
+SID=a86003c4-b6c9-4387-87dc-cefd6c0150d1
+INVOKE_EXIT:0 -> /Users/bill/Desktop/01 项目文件夹/嘉立创改版哨兵/eda-b1-run1.json
+PASS= True RECON= {"baseCount": 295, "afterCount": 295, "changed": [{"d": "R3", "from": "0402WGF4701TCE", "to": "0402WGF2201TCE"}, {"d": "R4", "from": "0402WGF4701TCE", "to": "0402WGF2201TCE"}], "problems": [], "netsSame": true, "baseDrc": {"state": "passed", "total": 0}, "afterDrc": {"state": "passed", "total": 0}, "u6Same": true}
+
+{"ok":true,"value":{"sessionId":"a86003c4-b6c9-4387-87dc-cefd6c0150d1","status":"closed","headless":false},"logs":[],"durationMs":4}
+
+OPEN={"ok":true,"value":{"sessionId":"aee03d56-4fdd-431d-aed7-96d4a503dd68","renderId":4,"path":"/Users/bill/lceda-b0b1/run1/prompt-badge-4layer.eprj3","headless":false},"logs":[],"durationMs":1147}
+SID=aee03d56-4fdd-431d-aed7-96d4a503dd68
+INVOKE_EXIT:0 -> /Users/bill/Desktop/01 项目文件夹/嘉立创改版哨兵/eda-b1-run1-verify.json
+PASS= None RECON= null
+
+{"ok":true,"value":{"sessionId":"aee03d56-4fdd-431d-aed7-96d4a503dd68","status":"closed","headless":false},"logs":[],"durationMs":2}
+
+===== RUN 2 =====
+CLEAN_HASH eba66527fe7da35f4ed1c98c41ff2b30c3366ef10e3890b9925cd1e041615cb3  /Users/bill/lceda-b0b1/run2/prompt-badge-4layer.eprj3
+OPEN={"ok":true,"value":{"sessionId":"3df458e5-f8c5-4acf-b229-286a13dd79b3","renderId":5,"path":"/Users/bill/lceda-b0b1/run2/prompt-badge-4layer.eprj3","headless":false},"logs":[],"durationMs":1145}
+SID=3df458e5-f8c5-4acf-b229-286a13dd79b3
+INVOKE_EXIT:0 -> /Users/bill/Desktop/01 项目文件夹/嘉立创改版哨兵/eda-b0-run2.json
+PASS= True RECON= {"baseCount": 295, "afterCount": 295, "changed": [], "problems": [], "netsSame": true, "baseDrc": {"state": "failed", "total": 1}, "afterDrc": {"state": "passed", "total": 0}, "u6After": {"name": "", "x": 1905, "y": -1805, "layer": 2, "rot": 180}}
+
+{"ok":true,"value":{"sessionId":"3df458e5-f8c5-4acf-b229-286a13dd79b3","status":"closed","headless":false},"logs":[],"durationMs":7}
+
+OPEN={"ok":true,"value":{"sessionId":"4cfdfc7b-8de3-4853-85cb-ef347a335d35","renderId":6,"path":"/Users/bill/lceda-b0b1/run2/prompt-badge-4layer.eprj3","headless":false},"logs":[],"durationMs":384}
+SID=4cfdfc7b-8de3-4853-85cb-ef347a335d35
+INVOKE_EXIT:0 -> /Users/bill/Desktop/01 项目文件夹/嘉立创改版哨兵/eda-b0-run2-verify.json
+PASS= None RECON= null
+
+{"ok":true,"value":{"sessionId":"4cfdfc7b-8de3-4853-85cb-ef347a335d35","status":"closed","headless":false},"logs":[],"durationMs":20}
+
+OPEN={"ok":true,"value":{"sessionId":"8b2fd629-7df4-4495-9d2b-70422033257a","renderId":7,"path":"/Users/bill/lceda-b0b1/run2/prompt-badge-4layer.eprj3","headless":false},"logs":[],"durationMs":1102}
+SID=8b2fd629-7df4-4495-9d2b-70422033257a
+INVOKE_EXIT:0 -> /Users/bill/Desktop/01 项目文件夹/嘉立创改版哨兵/eda-b1-run2.json
+PASS= True RECON= {"baseCount": 295, "afterCount": 295, "changed": [{"d": "R3", "from": "0402WGF4701TCE", "to": "0402WGF2201TCE"}, {"d": "R4", "from": "0402WGF4701TCE", "to": "0402WGF2201TCE"}], "problems": [], "netsSame": true, "baseDrc": {"state": "passed", "total": 0}, "afterDrc": {"state": "passed", "total": 0}, "u6Same": true}
+
+{"ok":true,"value":{"sessionId":"8b2fd629-7df4-4495-9d2b-70422033257a","status":"closed","headless":false},"logs":[],"durationMs":4}
+
+OPEN={"ok":true,"value":{"sessionId":"a228f3db-f90b-47a9-bfcd-89cc537dae69","renderId":8,"path":"/Users/bill/lceda-b0b1/run2/prompt-badge-4layer.eprj3","headless":false},"logs":[],"durationMs":1132}
+SID=a228f3db-f90b-47a9-bfcd-89cc537dae69
+INVOKE_EXIT:0 -> /Users/bill/Desktop/01 项目文件夹/嘉立创改版哨兵/eda-b1-run2-verify.json
+PASS= None RECON= null
+
+{"ok":true,"value":{"sessionId":"a228f3db-f90b-47a9-bfcd-89cc537dae69","status":"closed","headless":false},"logs":[],"durationMs":3}
+
+EDA_B0B1_DONE

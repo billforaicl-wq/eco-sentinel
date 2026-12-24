@@ -32,6 +32,7 @@ PARAM_DECODE = {
     "0402WGF2201TCE": {"resistance_ohm": 2200},
     "0402WGF1002TCE": {"resistance_ohm": 10000},
     "0402CG200J500NT": {"capacitance_pf": 20},
+    "CL05B104KO5NNNC": {"capacitance_nf": 100},
     "ME6211C33M5G-N": {"voltage_v": 3.3},
     "HT16K33A-28SOP": {"supply_v": 5.0},
     "ASMD1206-075": {"hold_current_a": 0.75},

@@ -120,6 +120,12 @@ def decode_part_resistance(part: str):
 
 
 
+def decode_part_capacitance_nf(part: str):
+    """三星 CL 系列容值编码（CL05B104=10x10^4pF=100nF），解不出 None。"""
+    m=re.match(r"^CL\d{2}[A-Z](\d{2})(\d)", part or "")
+    if not m: return None
+    return int(m.group(1))*(10**int(m.group(2)))/1000.0
+
 def _parse_quantity(text: str):
     """解析带单位量值（含 4k7 式写法、µ/μ 与全角归一），失败返回 None。"""
     if not isinstance(text, str):
@@ -167,6 +173,39 @@ def _magnitude_ok(attribute: str, val: float) -> bool:
 def _norm_text(text: str) -> str:
     return re.sub(r"\s+", "", text or "")
 
+
+
+_CLAUSE_SPLIT=re.compile(r"[，。；;！？?\n]+")
+_NEG_RE=re.compile(r"千万不要|不要|先别|别改|别换|禁止|不得|不许|勿")
+_HYP_RE=re.compile(r"如果|假如|假设|会怎样|是否|能不能|可不可以|吗\s*$")
+_ACTION_RE=re.compile(r"换掉|换成|替换|换|改成|改为|改|删掉|删除|删|加上|增加|加|去掉|降到|升到|顶上")
+
+def _clause_errors(targets, whitelist, source_text):
+    """分句核对（终审P0-1）：位号与新值同分句；目标分句否定/假设/疑问停手；
+    有动作无位号分句停手（漏项）。C11否定分句无位号无目标值=排除项，放行。"""
+    errors=[]; clauses=[c.strip() for c in _CLAUSE_SPLIT.split(source_text or "") if c.strip()]
+    def qty_match(clause,val):
+        q=_parse_quantity(val or "")
+        return q is not None and any(abs(x-q)<=max(1e-9,abs(q)*0.01) for x in quantities_in_text(clause))
+    def val_in(clause,t):
+        if t.get("attribute") in ("value","voltage"): return qty_match(clause,t.get("to_val",""))
+        return bool(t.get("to_val")) and _norm_text(t["to_val"]) in _norm_text(clause)
+    for t in targets:
+        ref=t.get("refdes")
+        if ref not in whitelist: continue
+        hit=[c for c in clauses if ref in mentioned_refdes(c,whitelist) and val_in(c,t)]
+        if not hit:
+            errors.append(f"分句核对：{ref} 与新值 {t.get('to_val')!r} 未出现在同一分句（疑似值写反/串话），停手待签核")
+        for c in clauses:
+            if (_NEG_RE.search(c) or _HYP_RE.search(c)) and (ref in mentioned_refdes(c,whitelist) or val_in(c,t)):
+                errors.append(f"分句核对：{ref} 所在分句含否定/假设/疑问 {c!r}，不是执行指令，停手待签核"); break
+    for c in clauses:
+        if not _ACTION_RE.search(c) or mentioned_refdes(c,whitelist): continue
+        if _NEG_RE.search(c) and not any(val_in(c,t) for t in targets): continue
+        if any(val_in(c,t) or qty_match(c,t.get("from_val","")) for t in targets): continue
+        if any(t.get("to_val") and _norm_text(t["to_val"]) in _norm_text(c) for t in targets): continue
+        errors.append(f"分句核对：分句 {c!r} 有变更动作却无对应位号（疑似漏项），停手待签核")
+    return errors
 
 def validate_intent(payload: dict, refdes_whitelist: set, source_text: str = "") -> list:
     """校验模型输出的结构化意图，返回错误清单（空 = 通过）。
@@ -225,6 +264,7 @@ def validate_intent(payload: dict, refdes_whitelist: set, source_text: str = "")
             elif _norm_text(span) not in _norm_text(source_text):
                 errors.append(f"targets[{i}].source_span 不是变更单原文子串: {span!r}")
     if source_text:
+        errors.extend(_clause_errors(targets, refdes_whitelist, source_text))
         mentioned = mentioned_refdes(source_text, refdes_whitelist)
         missing = sorted(mentioned - target_refs)
         if missing:

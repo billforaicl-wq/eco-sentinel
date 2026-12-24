@@ -19,7 +19,9 @@
    "value": "CL05B104KO5NNNC",
    "footprint": "1136b2d472c75378",
    "cost": 0.0,
-   "params": {}
+   "params": {
+    "capacitance_nf": 100
+   }
   },
   {
    "ref": "C11",

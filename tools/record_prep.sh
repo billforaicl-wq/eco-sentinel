@@ -23,6 +23,7 @@ cat <<EOF
 cd "$REPO"
 python3 tools/demo_live.py --live --only D1   # 合规换料 READY+换料清单
 python3 tools/demo_live.py --live --only D2   # U4 换 5V 触锁 BLOCKED
+python3 tools/eda_executor.py --project ~/lceda-record/rev3-copy.eprj3 --receipt receipt.json --change change.json --design tests/cases/case6_real_rev3_reverify/design.json --session <SID> --b1  # READY回执落板一条命令
 bash reproduce.sh                              # 收尾全过定格
 EOF
 

@@ -49,7 +49,9 @@ class Receipt:
     engine_version: str = ENGINE_VERSION
     model_output_hash: str = ""
     change_order_hash: str = ""  # 绑定变更单全文（改单即改哈希）
-    applied: bool = False
+    applied: bool = False  # 增量模拟已执行，不等于已落板EDA
+    eda_applied: bool = False  # 落板执行器对账后另出apply回执才为True
+    project_snapshot_hash: str = ""
     signoff_sheet: dict | None = None
     waivers_used: list = field(default_factory=list)
     impact_paths: dict = field(default_factory=dict)
@@ -103,6 +105,8 @@ class Receipt:
             "model_outside": sorted(self.model_outside),
             "retained": sorted(self.retained),
             "applied": self.applied,
+            "eda_applied": self.eda_applied,
+            "project_snapshot_hash": self.project_snapshot_hash,
             "design_snapshot_hash": self.design_snapshot_hash,
             "drc_report_snapshot_hash": self.drc_report_snapshot_hash,
             "rules_version": self.rules_version,

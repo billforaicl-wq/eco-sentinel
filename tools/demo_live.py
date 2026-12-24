@@ -41,7 +41,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 from eco_sentinel.adapters import (Classification, ModelAdapter,
-                                   decode_part_resistance, decode_part_voltage,
+                                   decode_part_capacitance_nf, decode_part_resistance,
+                                   decode_part_voltage, part_family,
                                    run_with_repair)
 from eco_sentinel.engine import Sentinel, _parse_quantity
 from eco_sentinel.io import load_design
@@ -97,6 +98,25 @@ def _resistor_part_for(comp, ohms: float) -> str | None:
     return None
 
 
+def _capacitor_part_for(comp, nf: float) -> str | None:
+    """三星CL编码派生：CL05B104K.. 的104换新容值编码（pF三位码）。"""
+    m=re.match(r"^(CL\d{2}[A-Z])(\d{3})(.*)$", comp.part or "")
+    if not m or decode_part_capacitance_nf(comp.part) is None: return None
+    pf=nf*1000.0
+    for exp in range(0,8):
+        mant=pf/(10**exp)
+        if abs(mant-round(mant))<1e-9 and 10<=round(mant)<=99:
+            return f"{m.group(1)}{int(round(mant)):02d}{exp}{m.group(3)}"
+    return None
+
+def _regulator_variant_for(comp, volts: float) -> str:
+    """ME6211C33->ME6211C50：电压编码随新电压派生，不沿用旧料号自证冲突。"""
+    m=re.match(r"^(ME6211C)\d\d(.*)$", comp.part or "")
+    if m and volts:
+        whole=int(volts); frac=int(round((volts-whole)*10))
+        return f"{m.group(1)}{whole}{frac}{m.group(2)}"
+    return comp.part
+
 def derive_order(design, description: str, intent: dict,
                  gate_status: str) -> ChangeOrder:
     """意图 targets → 变更条目（确定性派生，不人工预写）。
@@ -114,16 +134,28 @@ def derive_order(design, description: str, intent: dict,
                     if any(p.get("ref") == ref for p in n.pins)]
             if attr == "value":
                 qty = _parse_quantity(to_val)
-                part = _resistor_part_for(comp, qty) if qty else None
-                if part:
-                    changes.append(Change(
-                        type="part_replace", ref=ref, new_part=part,
-                        new_params={"resistance_ohm": qty},
-                        new_footprint=comp.footprint, affects_nets=nets))
+                is_cap = (part_family(comp.part)=="capacitor" or ref.startswith("C")
+                          or any(k.startswith("capacitance") for k in comp.params)
+                          or re.search(r"[pnuµμ]F", to_val or ""))
+                if is_cap and qty:
+                    nf = qty/1e-9 if qty < 1e-3 else qty  # 10nF解析为1e-8
+                    part = _capacitor_part_for(comp, nf)
+                    if part:
+                        changes.append(Change(type="part_replace", ref=ref, new_part=part,
+                            new_params={"capacitance_nf": nf},
+                            new_footprint=comp.footprint, affects_nets=nets))
+                    else:
+                        changes.append(Change(type="param_change", ref=ref,
+                            param="capacitance_nf", new=nf, affects_nets=nets))
                 else:
-                    changes.append(Change(type="param_change", ref=ref,
-                                          param="resistance_ohm", new=qty,
-                                          affects_nets=nets))
+                    part = _resistor_part_for(comp, qty) if qty else None
+                    if part:
+                        changes.append(Change(type="part_replace", ref=ref, new_part=part,
+                            new_params={"resistance_ohm": qty},
+                            new_footprint=comp.footprint, affects_nets=nets))
+                    else:
+                        changes.append(Change(type="param_change", ref=ref,
+                            param="resistance_ohm", new=qty, affects_nets=nets))
             elif attr == "mpn":
                 params = {}
                 if (v := decode_part_voltage(to_val)) is not None:
@@ -137,7 +169,7 @@ def derive_order(design, description: str, intent: dict,
             elif attr == "voltage":
                 qty = _parse_quantity(to_val)
                 changes.append(Change(
-                    type="part_replace", ref=ref, new_part=comp.part,
+                    type="part_replace", ref=ref, new_part=_regulator_variant_for(comp, qty or 0),
                     new_params={"voltage_v": qty} if qty else {},
                     new_footprint=comp.footprint, affects_nets=nets))
             elif attr == "footprint":
@@ -203,7 +235,8 @@ def run_case(design, case: dict, produce, mode: str) -> dict:
     plan, plan_error = None, None
     try:
         plan = eda_apply.plan_from_receipt(
-            PROJECT_COPY, receipt.to_dict(), order_dict).replacements
+            PROJECT_COPY, receipt.to_dict(), order_dict,
+            expected_design_snapshot_hash=receipt.design_snapshot_hash).replacements
     except ValueError as e:
         plan_error = str(e)
     return {"id": case["id"], "mode": mode, "utterance": case["utterance"],

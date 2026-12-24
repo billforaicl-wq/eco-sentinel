@@ -1,0 +1,62 @@
+{
+  "source": "Mac ~/Desktop/01 项目文件夹/嘉立创改版哨兵/ (2026-12-24 同步入仓)",
+  "project_file": "prompt-badge-4layer.eprj3",
+  "project_clean_hash_sha256": "eba66527fe7da35f4ed1c98c41ff2b30c3366ef10e3890b9925cd1e041615cb3",
+  "project_hash_note": "eda-b0b1-log.txt 中 RUN1/RUN2 的 CLEAN_HASH，两次一致；run json 内无哈希字段",
+  "files": [
+    {
+      "name": "eda-b0-run1-verify.json",
+      "sha256": "d8b5468ced92121ad4e8a149b0fc8c0edd1686332dffc96e27a02a4f065f18c4",
+      "size_bytes": 401,
+      "mac_modified_at_utc": "2026-12-22T09:48:16Z"
+    },
+    {
+      "name": "eda-b0-run1.json",
+      "sha256": "053bed981a0abb5de7b66a72876502273f96e3b897aa535cfc3f3be4c9ee63f0",
+      "size_bytes": 47819,
+      "mac_modified_at_utc": "2026-12-22T09:48:04Z"
+    },
+    {
+      "name": "eda-b0-run2-verify.json",
+      "sha256": "2f7b9031b9e74b71cb1720308d1c6d581ecd37abf49c62547804ec3bba0160fe",
+      "size_bytes": 401,
+      "mac_modified_at_utc": "2026-12-22T09:49:31Z"
+    },
+    {
+      "name": "eda-b0-run2.json",
+      "sha256": "b601f32102de9b3ef00724dfd64af6005736e73fe730acc53bd76d3754d393f9",
+      "size_bytes": 47819,
+      "mac_modified_at_utc": "2026-12-22T09:49:19Z"
+    },
+    {
+      "name": "eda-b0b1-log.txt",
+      "sha256": "31a6ec21bdaa3b9203e87c76987f9b40f363c01282153f882f4af1198f65f903",
+      "size_bytes": 5455,
+      "mac_modified_at_utc": "2026-12-22T09:50:12Z"
+    },
+    {
+      "name": "eda-b1-run1-verify.json",
+      "sha256": "25c76a29dc65cba2a937112c3a3b09a49f9a1488cf0e23b4375db3b627e739d0",
+      "size_bytes": 401,
+      "mac_modified_at_utc": "2026-12-22T09:48:54Z"
+    },
+    {
+      "name": "eda-b1-run1.json",
+      "sha256": "0ba1d710142c974e09884fe468ccfcd1237c4c7f3e863c24fea9b4a2a1d743aa",
+      "size_bytes": 47968,
+      "mac_modified_at_utc": "2026-12-22T09:48:42Z"
+    },
+    {
+      "name": "eda-b1-run2-verify.json",
+      "sha256": "6cc71f5f7565ee5c622810c58196ff7b70327e9e37656849a1e4e236fdb59567",
+      "size_bytes": 401,
+      "mac_modified_at_utc": "2026-12-22T09:50:09Z"
+    },
+    {
+      "name": "eda-b1-run2.json",
+      "sha256": "3d1ce39cc519a092d31910e61f7545c74e74cb490e880edc80538d3154e87f38",
+      "size_bytes": 47968,
+      "mac_modified_at_utc": "2026-12-22T09:49:56Z"
+    }
+  ]
+}
