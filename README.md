@@ -28,7 +28,6 @@ python3 tools/demo_live.py --replay docs/demo-replay-rev3.json  # 口语端到�
 ```
 
 Skill 薄封装入口：`skill/eco-sentinel/`（转发既有命令，不复制引擎）。
-分享视频分镜终稿与录制清单：`docs/share-video-storyboard-final.md`、`docs/recording-checklist.md`。
 
 ## 项目定位
 
@@ -45,18 +44,20 @@ ECO Sentinel 是一个面向嘉立创EDA 工程的 AI Agent（AI Agent 赛道）
 
 ## 目标验收表
 
-| # | 目标 | 验收方法 | 状态 |
-|---|------|----------|------|
-| G1 | 变更影响分析：给定变更单，输出受影响器件/网络/已验证结论清单，每项带网表路径依据 | 运行测试案例 1–4，比对回执的影响项与期望值 | ✅ 已实现 |
-| G2 | 约束锁定守门：改动触碰锁定约束时停手并生成签核单，不执行改版 | 运行测试案例 2，断言状态为 `BLOCKED_PENDING_SIGNOFF` 且工程未被修改 | ✅ 已实现 |
-| G3 | 增量复验：只复验受影响验证项，未受影响项保留原结论 | 运行测试案例 1，断言复验集等于影响集、其余验证项不在复验集内 | ✅ 已实现 |
-| G4 | 可复算核验回执：影响项按 ID 划分为已复验 + 待签核 + 豁免（互斥且穷尽），哈希绑定设计快照与版本 | 运行全部案例，断言方程成立、`Receipt.verify()` 通过、篡改快照哈希后校验失败、投板闸门恒 HOLD | ✅ 已实现 |
-| G5 | 豁免路径：人工豁免须带批准人与理由，豁免项在回执中单独计数 | 运行测试案例 3，断言豁免项计数与批准记录完整 | ✅ 已实现 |
-| G6 | 停产替代变更类型：器件停产时给出替代件的影响与成本复验 | 运行测试案例 4，断言成本约束复验通过且影响集正确 | ✅ 已实现 |
-| G7 | 模型接入：AI Agent 赛道须接入模型并提供可复现运行记录 | 模型适配器接口与输出门（schema 校验 + 有界修复封顶 2 次）已就绪；零成本实测：2026-12-15 两家 C1–C4（Google 4/4、阿里云 qwen-plus-character 3/4，C3 误归如实记 FAIL）；2026-12-16 扩至 12 题冻结集（口语/隐蔽触锁/多步/拒答/否定干扰，版本 fa4de16）Google 免费层 12/12 修复 0 次，阿里云免费额度耗尽（403 insufficient_quota）停跑未付费待补测，台账 12 列与原始输出见 `docs/model-ledger.md`、`docs/model-runs/` | 🔶 两家已实测，嘉立创专用 Agent 开放后接入第 3 家 |
-| G8 | EDA 工程接入：经嘉立创EDA CLI 读取真实工程网表/BOM 建图 | 离线 JSON/CSV 解析路线已实现；2026-12-16 真实大工程案例跑通：嘉立创官方 rev3-4layer（295 器件/74 网络）只读解析建图，触锁拦截（12/13 待签核）+ 合规增量复验（5/13 全过）见 `docs/real-project-case.md`；只读探针已跑通：2026-12-16 Mac 嘉立创EDA专业版 4.1.128 CLI 直驱 rev3 副本，只读导出网表 74 网络/BOM 295 器件/DRC 报告与离线解析对账一致；**副本落板分步实跑**：2026-12-22 写路径探针三问通——`sch_SourcePrimitiveComponent.replace` 换料通（R3/R4 4.7k→2.2k 0402WGF2201TCE）、`importChanges` 会删 PCB-only 的 U6 二维码、保存重开改动持久；**Mac 分步实跑记录**（2026-12-22）：full1 干净副本导入丢 U6，full6 脏副本原理图 add U6→`importChanges`→modify 回位姿后 295 件、网络 74、DRC 1→0；**B0/B1 干净基线连跑两次全部通过**（2026-12-22：B0 只补 U6、B1 只换 R3/R4、U6 零变化、295 件/74 网络、DRC 0 违规、关会话重开对账一致；方案与证据口径见 `docs/eda-apply-b0b1.md`，DRC 1→0 本身不证明 U6 恢复、靠件数与位姿对账）。落板脚本 `tools/eda_apply.py` 只接受 READY+哈希回执生成换料清单（回执驱动，不写死位号），对账测试全绿 | ✅ 干净基线连跑两次通过 |
-| G9 | 演示视频：30 秒真锁门开场 + 正常变更全流程 + 异常拒答 | 终端演示脚本 `demo/demo.py` 已可运行；可视化回执含锁门分屏动画（图谱脉冲+账本翻牌）供录制取景；84 秒分享片分镜终稿（落板 10–40s/触锁 40–58s/BOM+DRC 58–72s，真实录屏 ≥70% 含 20–25s 连续不剪）与录制清单已落盘 `docs/share-video-storyboard-final.md`、`docs/recording-checklist.md`，口播措辞待 Gemini 定版后录制 | 🔶 分镜终稿就绪，待录制 |
-| G10 | 增量传播与全量重算一致性量化：扰动基准对拍 | `python3 tests/perturbation_bench.py`：95 组确定性合成扰动（参数缩放 24/成本 18/换料 4/翻转 1/双点组合 48），影响项级召回 100%（真值影响项 N=106，0 漏报）、结论变化精确率 41.6%（剔除台架项 52.0%）、平均跳过复验 32.9%（验证项总数 4）；合成集作回归测试要求 0 漏报，真实工程召回另以人工标注黄金集验证（rev3 上 26 条、期望影响项 38 项召回 100%，见 `docs/golden-set.md`） | ✅ 已实现（0 漏报） |
+每格一句话、一个证据链接；细节在链接内。
+
+| # | 目标（一句话） | 证据 | 状态 |
+|---|---|---|---|
+| G1 | 变更影响分析输出受影响器件/网络/结论清单并带路径依据 | [tests/run_all.py](tests/run_all.py) | ✅ |
+| G2 | 触碰锁定约束停手出签核单且不执行改版 | [case2](tests/cases/case2_locked_blocked/expected.json) | ✅ |
+| G3 | 只增量复验受影响项、未波及结论沿用并注明依据 | [case1](tests/cases/case1_normal_reverify/expected.json) | ✅ |
+| G4 | 回执方程互斥穷尽、哈希绑定快照、投板闸门恒 HOLD | [eco_sentinel/receipt.py](eco_sentinel/receipt.py) | ✅ |
+| G5 | 人工豁免须批准人与理由并单独计数 | [case3](tests/cases/case3_waiver_path/expected.json) | ✅ |
+| G6 | 停产替代给出影响与成本复验 | [case4](tests/cases/case4_eol_substitute/expected.json) | ✅ |
+| G7 | 模型接入可复现：判分全对（类别/位号/属性/新值/回执）才计命中，厂商数以同版本同集跑满为准、未跑满不报数 | [docs/model-ledger.md](docs/model-ledger.md) | 🔶 扩家进行中 |
+| G8 | 真实工程 rev3（295件/74网络）副本落板 B0/B1 干净基线连跑两次对账一致 | [docs/evidence/b0b1/](docs/evidence/b0b1/README.md) | ✅ |
+| G9 | 演示视频真实录屏为主、触锁段演示旧结论作废判定 | [demo/demo.py](demo/demo.py) | 🔶 待录制 |
+| G10 | 扰动对拍 0 漏报（合成口径）+ 黄金集 38/38（同团队标注，限制见下） | [docs/golden-set.md](docs/golden-set.md) | ✅ |
 
 ## 快速开始
 
@@ -121,7 +122,7 @@ eco_sentinel/
   cli.py         命令行入口
 tests/           7 个可运行测试案例 + 单元/红灯回归测试 + 一键运行脚本
 demo/            终端演示脚本与视频分镜
-docs/            多模型台账、真实工程案例、B0/B1、分镜终稿与录制清单
+docs/            多模型台账、真实工程案例、B0/B1 证据
 skill/eco-sentinel/  Skill 薄封装（SKILL.md + 转发入口，不复制引擎）
 ```
 

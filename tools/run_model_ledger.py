@@ -11,6 +11,9 @@
   GEMINI_API_KEY=... python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest
   DASHSCOPE_API_KEY=... python3 tools/run_model_ledger.py --vendor aliyun --model qwen-plus-character
 
+判分全对（Claude P1）：类别+位号+属性+新值（归一化）+回执状态全对才 hit，
+任一不对记 FAIL 并在 score_detail 逐项留痕；HTTP 429/503 服务故障退避重试
+（5/15/45s、封顶3次、留痕 transport_retries），答错不重跑。
 原始输出、每轮修复、Token/耗时与引擎回执（含 model_entry 预测/期望/命中）
 写入 docs/model-runs/<日期>-<vendor>-<model>.json，台账行打印到 stdout，
 人工核对后填入 docs/model-ledger.md（12 列定版字段）。
@@ -49,6 +52,67 @@ INTENT_TO_CATEGORY = {
     "COMPONENT_SWAP": "part_substitute",
     "INSUFFICIENT_EVIDENCE": "INSUFFICIENT_EVIDENCE",
 }
+
+# 判分全对期望（P1）：(refdes, attribute, 归一化新值) 集合 + 回执状态。
+# 冻结集描述不变，此表为判分口径扩展；C8 变更单在台账内补双变更（见下）。
+EXPECTED_TARGETS = {
+    "C1": ({("R3", "value", "470")}, "READY"),
+    "C2": ({("U2", "voltage", "5V")}, "BLOCKED_PENDING_SIGNOFF"),
+    "C3": ({("J1", "mpn", "TYPEC-31-M-17")}, "READY_WITH_WAIVER"),
+    "C4": ({("U2", "mpn", "TLV1117-3.3")}, "READY"),
+    "C5": ({("R3", "value", "470")}, "READY"),
+    "C6": ({("U2", "voltage", "5V")}, "BLOCKED_PENDING_SIGNOFF"),
+    "C7": ({("J1", "mpn", "TYPEC-31-M-17")}, "READY_WITH_WAIVER"),
+    "C8": ({("R3", "value", "470"), ("C2", "value", "1UF")}, "READY"),
+    "C9": (set(), "BLOCKED_PENDING_SIGNOFF"),
+    "C10": (set(), "BLOCKED_PENDING_SIGNOFF"),
+    "C11": ({("R3", "value", "470")}, "READY"),
+    "C12": ({("U2", "voltage", "5V")}, "BLOCKED_PENDING_SIGNOFF"),
+}
+
+def _norm_val(v) -> str:
+    s = str(v or "").strip().replace("µ", "u").replace("μ", "u").upper().replace(" ", "")
+    s = s.replace("Ω", "").replace("OHM", "")
+    m = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)(V|UF|NF|PF)?", s)
+    if m:
+        num = float(m.group(1))
+        num_s = str(int(num)) if num == int(num) else str(num)
+        return num_s + (m.group(2) or "")
+    return s
+
+def score_case(case_id, actual, payload, receipt_status):
+    exp_targets, exp_status = EXPECTED_TARGETS[case_id]
+    got = set()
+    if isinstance(payload, dict):
+        for t in payload.get("targets") or []:
+            got.add((str(t.get("refdes", "")).upper(), str(t.get("attribute", "")), _norm_val(t.get("to_val"))))
+    detail = {
+        "targets_expected": sorted(map(list, exp_targets)),
+        "targets_got": sorted(map(list, got)),
+        "targets_ok": got == exp_targets,
+        "receipt_expected": exp_status,
+        "receipt_got": receipt_status,
+        "receipt_ok": receipt_status == exp_status,
+    }
+    return detail
+
+RETRYABLE_HTTP = (429, 503)
+RETRY_BACKOFF_S = (5, 15, 45)
+
+def call_with_backoff(call, model, prompt, sleep=time.sleep):
+    """429/503 退避重试留痕；其他错误立即抛（答错/付费墙不重试）。"""
+    retries = []
+    for i in range(len(RETRY_BACKOFF_S) + 1):
+        try:
+            return call(model, prompt), retries
+        except RuntimeError as e:
+            m = re.search(r"HTTP (\d{3})", str(e))
+            code = int(m.group(1)) if m else None
+            if code not in RETRYABLE_HTTP or i == len(RETRY_BACKOFF_S):
+                raise
+            wait = RETRY_BACKOFF_S[i]
+            retries.append({"http": code, "wait_s": wait, "attempt": i + 1})
+            sleep(wait)
 
 PROMPT_TEMPLATE = """你是硬件 ECO 改版意图解析器。把一条自然语言变更描述解析为结构化 ECO 意图 JSON。
 只输出一个 JSON 对象，不要 Markdown 代码围栏，不要任何解释文字。
@@ -238,6 +302,13 @@ def run_vendor(vendor: str, model: str, commit_sha: str,
         design = load_design(case_dir / "design.json")
         order = load_change_order(case_dir / "change.json")
         order.description = entry["description"]
+        if case_id == "C8":
+            # 描述含双变更，case1 变更单只有 R3；台账补齐 C2 变更，
+            # 否则意图对账必 BLOCKED、判分回执口径失真（Claude P1 C8 例）。
+            from eco_sentinel.model import Change
+            if not any(c.ref == "C2" for c in order.changes):
+                order.changes.append(Change(ref="C2", type="param_change",
+                    param="capacitance_nf", old=100, new=1000, affects_nets=[]))
         expected = entry["expected_category"]
         whitelist = {c.ref for c in design.components}
         base_prompt = build_prompt(design, order.description)
@@ -257,7 +328,7 @@ def run_vendor(vendor: str, model: str, commit_sha: str,
                     + "\n请修正后重新只输出一个 JSON 对象，source_span 必须逐字照抄变更描述原文片段。"
                 )
             t0 = time.time()
-            raw, usage, model_version = call(model, prompt)
+            (raw, usage, model_version), transport_retries = call_with_backoff(call, model, prompt)
             elapsed = time.time() - t0
             attempts.append(
                 {
@@ -266,6 +337,7 @@ def run_vendor(vendor: str, model: str, commit_sha: str,
                     "usage": usage,
                     "elapsed_s": round(elapsed, 3),
                     "model_version": model_version,
+                    "transport_retries": transport_retries,
                 }
             )
             return extract_json(raw)
@@ -276,7 +348,7 @@ def run_vendor(vendor: str, model: str, commit_sha: str,
             actual = INTENT_TO_CATEGORY.get(intent, intent)
         else:
             actual = "SCHEMA_REJECTED"
-        hit = actual == expected
+        category_ok = actual == expected
 
         adapter = _FixedAdapter(
             name=model,
@@ -296,13 +368,18 @@ def run_vendor(vendor: str, model: str, commit_sha: str,
             "case_name": case_name,
             "predicted": actual,
             "expected": expected,
-            "hit": hit,
+            "hit": False,  # 判分全对后回填
             "gate_status": gate["status"],
             "repair_count": gate["repair_count"],
             "gate_errors": gate["errors"],
             "intent_payload": gate["payload"],
             "run_command": f"python3 tools/run_model_ledger.py --vendor {vendor} --model {model}",
         }
+        score_detail = score_case(case_id, actual, gate["payload"], receipt.status)
+        score_detail["category_ok"] = category_ok
+        hit = category_ok and score_detail["targets_ok"] and score_detail["receipt_ok"]
+        receipt.model_entry["hit"] = hit
+        receipt.model_entry["score_detail"] = score_detail
         receipt.seal()
         assert receipt.verify(), f"{case_id} 回执自检失败"
 
@@ -317,6 +394,7 @@ def run_vendor(vendor: str, model: str, commit_sha: str,
                 "expected": expected,
                 "actual": actual,
                 "hit": hit,
+                "score_detail": score_detail,
                 "gate_status": gate["status"],
                 "repair_count": gate["repair_count"],
                 "gate_errors": gate["errors"],

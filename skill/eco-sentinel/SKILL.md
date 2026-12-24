@@ -35,4 +35,4 @@ python3 skill/eco-sentinel/scripts/run_eco.py replay
 
 - 目标验收表、案例与限制：仓库 `README.md`
 - 真实工程案例：`docs/real-project-case.md`；B0/B1 落板：`docs/eda-apply-b0b1.md`
-- 多模型台账：`docs/model-ledger.md`；分镜与录制：`docs/share-video-storyboard-final.md`
+- 多模型台账：`docs/model-ledger.md`；分镜与录制：`仓外分镜终稿`

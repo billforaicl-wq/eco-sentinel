@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 录制环境一键预备（Bill 录时在 Mac 终端跑一次即可）。
+# 录制环境一键预备（Mac 终端跑一次）。
 # 做四件事：①从 B0 基线复制干净录制副本（英文路径，录坏重跑本脚本恢复）
-# ②打印三条口语演示命令 ③打开 EDA 副本 ④打印录制顺序与禁说提醒。
+# ②打印三条口语演示命令 ③打开 EDA 副本 ④打印录制顺序。
 # 不自动改板、不自动录屏；落板动作录制时按分镜真实执行。
 set -euo pipefail
 
@@ -22,7 +22,7 @@ echo "== 2/4 终端演示命令（录制时逐条跑，字号先放大） =="
 cat <<EOF
 cd "$REPO"
 python3 tools/demo_live.py --live --only D1   # 合规换料 READY+换料清单
-python3 tools/demo_live.py --live --only D2   # U4 换 5V 触锁 BLOCKED
+python3 -m eco_sentinel.cli run-case tests/cases/case7_real_rev3_chain_lock  # C10间接触锁 BLOCKED 10=0+10+0（U4备用: demo_live --only D2）
 python3 tools/eda_executor.py --project ~/lceda-record/rev3-copy.eprj3 --receipt receipt.json --change change.json --design tests/cases/case6_real_rev3_reverify/design.json --session <SID> --b1  # READY回执落板一条命令
 bash reproduce.sh                              # 收尾全过定格
 EOF
@@ -35,11 +35,11 @@ else
   echo "未找到嘉立创EDA(专业版).app，请手动打开后载入 $REC 副本" >&2
 fi
 
-echo "== 4/4 录制顺序（分镜 docs/share-video-gemini-final-20261224.md） =="
+echo "== 4/4 录制顺序（分镜 仓外分镜定版） =="
 cat <<'EOF'
 0-10s 开板全景 → 10-40s 落板段(连续不剪20-25s) → 40-58s 触锁段
 → 58-72s BOM+DRC对账 → 72-84s reproduce定格
 鼠标不入镜；关通知；1920x1080；等待标倍速。
-禁说：三家横评/嘉立创已适配/不改崩/100%召回/可投板/自动改板。
+口播以定版稿为准；增量通过不等于可投板，闸门恒HOLD。
 EOF
 echo "RECORD_PREP_DONE"
