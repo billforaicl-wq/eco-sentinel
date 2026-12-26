@@ -112,7 +112,16 @@ class TestStepsAndSummary(unittest.TestCase):
         add = steps["sch_add_pcb_only"]
         self.assertIn("sch_SourcePrimitiveComponent.add", add)
         self.assertIn("libraryUuid", add)
-        self.assertIn("lib_Device.search", add)
+        # 已验证写法：系统库 libraryUuid + name=料号名；未实测的
+        # lib_Device.search / sch_SourcePrimitiveComponent.getAll 禁用
+        # （2026-12-26 验收两次卡 getAll is not a function）。
+        self.assertIn("getSystemLibraryUuid", add)
+        self.assertIn("嘉立创二维码5x5", add)
+        all_js = "".join(steps.values())
+        self.assertNotIn("lib_Device.search", all_js)
+        self.assertNotIn("sch_SourcePrimitiveComponent.getAll", all_js)
+        self.assertIn("sch_PrimitiveComponent.getAll", steps["replace_parts"])
+        self.assertIn("parentProjectUuid", steps["replace_parts"])
         self.assertNotIn("pcb_PrimitiveComponent.create", "".join(steps.values()))
         self.assertIn("pcb_PrimitiveComponent.modify", steps["modify_restore_pose"])
         self.assertIn("BACKUP", steps["modify_restore_pose"])

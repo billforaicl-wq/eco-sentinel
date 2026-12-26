@@ -2,7 +2,7 @@
 """落板执行器（终审P0-2）：一条命令从READY回执跑到重开对账。
 
 用法（Mac，嘉立创EDA专业版已开副本工程）：
-  python3 tools/eda_executor.py --project ~/lceda-record/rev3-copy.eprj3 \
+  python3 tools/eda_executor.py --project ~/lceda-record/prompt-badge-4layer.eprj3 \
     --receipt receipt.json --change change.json --design tests/cases/case6_real_rev3_reverify/design.json \
     --session <SID> --b1 --out docs/evidence/apply-YYYYMMDD
   --dry-run 只生成步骤JS与计划，不调用EDA（云端可验）。
@@ -57,7 +57,10 @@ def main():
     if not a.session:
         print("缺 --session（lceda-pro 会话ID），停手"); return 2
     results = {}
-    for s in steps:
+    backup = {}
+    idx = 0
+    while idx < len(steps):
+        s = steps[idx]; idx += 1
         if s["step"] == "reopen_verify_export":
             print("请关会话重开副本后按 reopen_verify_export.js 复导出，再跑对账（见证据目录）")
             break
@@ -65,10 +68,34 @@ def main():
                                "--code-file", str(out / f"{s['step']}.js")],
                               capture_output=True, text=True, timeout=300)
         (out / f"{s['step']}.log").write_text(proc.stdout + proc.stderr, encoding="utf-8")
-        if proc.returncode != 0:
-            print(f"步骤 {s['step']} 失败 exit={proc.returncode}，立即停，日志 {out}"); return 1
+        payload = None
+        try:
+            payload = json.loads(proc.stdout)
+        except Exception:
+            pass
+        inner = payload.get("value", payload) if isinstance(payload, dict) else None
+        js_failed = (isinstance(payload, dict) and payload.get("ok") is False) or \
+            (isinstance(inner, dict) and inner.get("ok") is False)
+        if proc.returncode != 0 or js_failed:
+            print(f"步骤 {s['step']} 失败 exit={proc.returncode} ok_false={js_failed}，立即停，日志 {out}")
+            return 1
         results[s["step"]] = proc.stdout[-2000:]
         print(f"步骤 {s['step']} ok")
+        if s["step"] == "backup_pcb_only":
+            # 备份真正串回：解析实际返回，喂给 sch_add/modify 两步重生成 JS
+            backup = (inner or {}).get("backup") or {}
+            missing = [d for d in plan.pcb_only_designators if d not in backup]
+            if missing:
+                print(f"备份缺 {missing}，停手不猜（日志 {out}）"); return 1
+            (out / "backup.json").write_text(json.dumps(backup, ensure_ascii=False, indent=2),
+                                             encoding="utf-8")
+            steps = eda_apply.build_js_steps(plan, project_id=a.project_id,
+                                             backup=backup,
+                                             schematic_has_pcb_only=a.b1)
+            for s2 in steps:
+                (out / f"{s2['step']}.js").write_text(s2["js"], encoding="utf-8")
+            idx = [x["step"] for x in steps].index("backup_pcb_only") + 1
+            print(f"备份已串回 {sorted(backup)}，后续步骤 JS 已按备份重生成")
     apply_receipt = {"eda_applied": False, "fab_gate": "HOLD",
         "note": "重开对账通过后由 reconcile 写 eda_applied=true；本文件为执行日志索引",
         "project_sha256_after": sha256_file(proj), "steps_ok": list(results)}

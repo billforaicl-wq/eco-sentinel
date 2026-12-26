@@ -214,96 +214,163 @@ def drc_diff(baseline_report: dict, after_report: dict) -> dict:
 def build_js_steps(plan: ApplyPlan, project_id: str = "", backup: dict | None = None,
                    schematic_has_pcb_only: bool = False) -> list[dict]:
     """生成有序步骤；每步 JS 经 `lceda-pro invoke --session <SID> --code-file` 执行。
-    顺序即闭环：基线 → 备份U6 → 换料 → 原理图add U6 → 导入 → modify回位姿 → 保存 → (重开后)复导出。"""
+
+    写法只用真机已验证接口（B0/B1 连跑两次 + 写探针 wp4，2026-12-22）：
+    逐位号 sch_PrimitiveComponent.getAll() 取 primitiveId（Source 接口无
+    getAll，2026-12-26 验收实测报错）+ lib_LibrariesList.getSystemLibraryUuid()
+    + sch_SourcePrimitiveComponent.replace/add(name=料号名)；projectId 从
+    dmt_Pcb.getAllPcbsInfo()[0].parentProjectUuid 推导，不靠外部传入；
+    PCB 器件经 getAllPrimitiveId()+get(ids)+getState_* 读取。
+    backup 为 backup_pcb_only 步的实际返回（执行器串回），sch_add 与
+    modify_restore_pose 只认这份备份，备份缺失即停手。"""
     targets = json.dumps(sorted(plan.replacements))
     pcb_only = json.dumps(plan.pcb_only_designators)
     repl = json.dumps(plan.replacements)
-    header = f"const projectId = {json.dumps(project_id)};\nconst BACKUP = {json.dumps(backup or {})};\n"
+    header = (
+        f"const PROJECT_ID_INPUT = {json.dumps(project_id)};\n"
+        f"const BACKUP = {json.dumps(backup or {}, ensure_ascii=False)};\n"
+        "const __sleep = ms => new Promise(r => setTimeout(r, ms));\n"
+        "const __pcbs = await eda.dmt_Pcb.getAllPcbsInfo();\n"
+        "const projectId = PROJECT_ID_INPUT || __pcbs[0].parentProjectUuid;\n"
+        "const __pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();\n"
+        "async function __openSch() { const t = await eda.dmt_EditorControl.openDocument(__pages[0].uuid);"
+        " await eda.dmt_EditorControl.waitForDocumentReady(t); return t; }\n"
+        "async function __openPcb() { const t = await eda.dmt_EditorControl.openDocument(__pcbs[0].uuid);"
+        " await eda.dmt_EditorControl.waitForDocumentReady(t);"
+        " await eda.dmt_EditorControl.activateDocument(t); return t; }\n"
+        "async function __pcbComps() { const ids = await eda.pcb_PrimitiveComponent.getAllPrimitiveId();"
+        " const comps = await eda.pcb_PrimitiveComponent.get(ids);"
+        " return Array.isArray(comps) ? comps : Object.values(comps); }\n"
+        "const __des = c => { try { return c.getState_Designator(); } catch (e) { return c.designator; } };\n"
+    )
     steps = [
-        {"step": "baseline_export", "js": f"""
+        {"step": "baseline_export", "js": """
+await __openPcb();
 const bom = await eda.pcb_ManufactureData.getBomFile();
 const nets = await eda.pcb_Net.getAllNets();
 const drc = await eda.pcb_Drc.checkDetailed();
-return {{bom: String(bom), nets, drc}};
+return {bom: String(bom), nets, drc};
 """},
         {"step": "backup_pcb_only", "js": f"""
+await __openPcb();
 const want = {pcb_only};
-const pc = await eda.pcb_PrimitiveComponent.getAll();
-return {{backup: pc.filter(c => want.includes(c.designator))}};
+const arr = await __pcbComps();
+const backup = {{}};
+for (const c of arr) {{
+  const des = __des(c);
+  if (!want.includes(des)) continue;
+  backup[des] = {{designator: des, primitiveId: c.primitiveId,
+    part: (() => {{ try {{ return c.getState_Name(); }} catch (e) {{ return ''; }} }})(),
+    mpn: (() => {{ try {{ return c.getState_ManufacturerId(); }} catch (e) {{ return ''; }} }})(),
+    x: c.getState_X(), y: c.getState_Y(),
+    layer: c.getState_Layer(), rotation: c.getState_Rotation()}};
+}}
+for (const des of want) if (!backup[des]) throw new Error(des + ' BACKUP_NOT_FOUND');
+return {{backup}};
 """},
         {"step": "replace_parts", "js": f"""
-// 与 full6 实跑一致：Source 接口 + projectId/schematicName/pageName；
-// ok:false 立即停（full3 add 失败仍记已添加的教训）。
+// B1 已验证写法：sch_PrimitiveComponent.getAll 取 primitiveId +
+// 系统库 libraryUuid + replace(name=新料号)；ok:false 立即停。
+await __openSch();
 const repl = {repl};
-const src = await eda.sch_SourcePrimitiveComponent.getAll({{projectId, schematicName: 'Schematic1', pageName: 'P1'}});
+const src = await eda.sch_PrimitiveComponent.getAll();
+const sysLib = await eda.lib_LibrariesList.getSystemLibraryUuid();
 const out = {{}};
 for (const [des, part] of Object.entries(repl)) {{
   const c = src.find(x => x.designator === des);
   if (!c) throw new Error(des + ' NOT_FOUND');
-  const found = await eda.lib_Device.search(part);
-  if (!found || !found.length) throw new Error(des + ' LIB_NOT_FOUND ' + part);
   const r = await eda.sch_SourcePrimitiveComponent.replace({{
     projectId, schematicName: 'Schematic1', pageName: 'P1',
-    primitiveId: c.primitiveId, libraryUuid: found[0].libraryUuid, name: part}});
+    primitiveId: c.primitiveId, libraryUuid: sysLib, name: part}});
   if (!r || r.ok === false) throw new Error(des + ' replace failed: ' + JSON.stringify(r));
   out[des] = r;
 }}
+await __sleep(2000);
 await eda.sch_Document.waitForAllDocsConsistent();
 return out;
 """},
         {"step": "sch_add_pcb_only", "js": f"""
-// B0 方案：原理图 add 同系统库器件（full6 路径），不用 PCB create。
+// B0 已验证写法：原理图 add 同系统库器件（name=料号名），不用 PCB create。
+// 料号名优先备份 part，U6 二维码备份 name 为空时用已知料号名。
+await __openSch();
 const want = {pcb_only};
+const KNOWN_PART_NAME = {{'U6': '嘉立创二维码5x5'}};
+const src = await eda.sch_PrimitiveComponent.getAll();
+const sysLib = await eda.lib_LibrariesList.getSystemLibraryUuid();
 const out = {{}};
 for (const des of want) {{
-  const part = BACKUP[des] && BACKUP[des].part;
-  const found = await eda.lib_Device.search(part);
-  if (!found || !found.length) throw new Error(des + ' LIB_NOT_FOUND ' + part);
+  if (src.find(x => x.designator === des)) {{ out[des] = 'already_in_schematic'; continue; }}
+  const b = BACKUP[des];
+  if (!b) throw new Error(des + ' BACKUP_MISSING，停手不猜');
+  const part = (b.part && b.part !== '={{Value}}' && b.part !== '={{Manufacturer Part}}')
+    ? b.part : KNOWN_PART_NAME[des];
+  if (!part) throw new Error(des + ' PART_NAME_UNKNOWN，停手不猜');
   const r = await eda.sch_SourcePrimitiveComponent.add({{
     projectId, schematicName: 'Schematic1', pageName: 'P1',
-    libraryUuid: found[0].libraryUuid, name: part,
-    x: 2000, y: 2000, designator: des}});
+    libraryUuid: sysLib, name: part, x: 2000, y: 2000, designator: des}});
   if (!r || r.ok === false) throw new Error(des + ' add failed: ' + JSON.stringify(r));
   out[des] = r;
 }}
+await __sleep(2000);
 await eda.sch_Document.waitForAllDocsConsistent();
 return out;
 """},
         {"step": "import_changes", "js": """
+await __openPcb();
 const r = await eda.pcb_Document.importChanges(undefined, true);
 if (r && r.ok === false) throw new Error('importChanges failed: ' + JSON.stringify(r));
+await __sleep(2000);
 return r;
 """},
         {"step": "modify_restore_pose", "js": f"""
+// 备份位姿串回：位姿已一致不调用 modify；不一致才 modify 并复读校验，
+// 两种字段写法依次试（rotation/rot），都对不上位姿即抛错停手。
+await __openPcb();
 const want = {pcb_only};
-const pc = await eda.pcb_PrimitiveComponent.getAll();
 const out = {{}};
 for (const des of want) {{
-  const c = pc.find(x => x.designator === des);
-  if (!c) throw new Error(des + ' MISSING_AFTER_IMPORT');
   const b = BACKUP[des];
-  out[des] = await eda.pcb_PrimitiveComponent.modify(c.primitiveId,
-    {{x: b.x, y: b.y, rotation: b.rotation, layer: b.layer}});
+  if (!b) throw new Error(des + ' BACKUP_MISSING，停手不猜');
+  const poseOf = c => ({{x: c.getState_X(), y: c.getState_Y(),
+    layer: c.getState_Layer(), rotation: c.getState_Rotation()}});
+  const same = p => p.x === b.x && p.y === b.y && p.layer === b.layer
+    && ((p.rotation - b.rotation) % 360 + 360) % 360 === 0;
+  let c = (await __pcbComps()).find(x => __des(x) === des);
+  if (!c) throw new Error(des + ' MISSING_AFTER_IMPORT');
+  if (same(poseOf(c))) {{ out[des] = 'pose_already_restored'; continue; }}
+  let done = false;
+  for (const arg of [{{x: b.x, y: b.y, rotation: b.rotation, layer: b.layer}},
+                     {{x: b.x, y: b.y, rot: b.rotation, layer: b.layer}}]) {{
+    try {{ await eda.pcb_PrimitiveComponent.modify(c.primitiveId, arg); }} catch (e) {{ continue; }}
+    await __sleep(1000);
+    c = (await __pcbComps()).find(x => __des(x) === des);
+    if (c && same(poseOf(c))) {{ done = true; break; }}
+  }}
+  if (!done) throw new Error(des + ' POSE_RESTORE_FAILED ' + JSON.stringify(poseOf(c)));
+  out[des] = poseOf(c);
 }}
 return out;
 """},
         {"step": "save", "js": """
-// full6 实跑接口：PCB 与原理图分别保存
+// B0/B1 实跑接口：PCB 与原理图分别保存
 const savePcb = await eda.pcb_Document.save();
 const saveSch = await eda.sch_Document.save();
 if (!savePcb || !saveSch) throw new Error('save failed pcb=' + savePcb + ' sch=' + saveSch);
+await __sleep(2000);
 return {savePcb, saveSch};
 """},
         {"step": "reopen_verify_export", "js": f"""
 // 关会话重开副本后执行：复导出与基线对账（只变 {targets}）
+await __openPcb();
 const bom = await eda.pcb_ManufactureData.getBomFile();
 const nets = await eda.pcb_Net.getAllNets();
 const drc = await eda.pcb_Drc.checkDetailed();
 return {{bom: String(bom), nets, drc}};
 """},
     ]
-    if schematic_has_pcb_only:  # B1：U6已在原理图，不再add一次
-        steps = [x for x in steps if x["step"] != "sch_add_pcb_only"]
+    if schematic_has_pcb_only:  # B1：U6已在原理图，不再add、位姿不动（B1实跑无此两步）
+        steps = [x for x in steps if x["step"] not in
+                 ("sch_add_pcb_only", "modify_restore_pose")]
     for x in steps:
         x["js"] = header + x["js"]
     return steps
