@@ -19,6 +19,7 @@ from eco_sentinel.receipt import _canonical_hash
 DESIGN_PATH = ROOT / "tests/cases/case6_real_rev3_reverify/design.json"
 DESIGN = load_design(DESIGN_PATH)
 EVID = ROOT / "docs/evidence/b0b1"
+ALL_CASES = json.loads((ROOT / "docs/model-cases-12.json").read_text(encoding="utf-8"))["entries"]
 
 
 def T(ref, to, span, frm="4.7kΩ", attr="value"):
@@ -195,6 +196,52 @@ class DemoEntry(unittest.TestCase):
             rc, od = (json.loads(Path(d, n).read_text(encoding="utf-8")) for n in ("receipt.json", "change.json"))
         self.assertEqual(sorted(eda_apply.plan_from_receipt("/tmp/a.eprj3", rc, od, design=DESIGN).replacements),
                          ["R3", "R4"])
+
+
+class LedgerReachable(unittest.TestCase):
+    """台账：闸门不得把答对的题打成 SCHEMA_REJECTED，判分表不得有拿不到的分。"""
+
+    def rescore(self, answers):
+        import contextlib, io
+        import run_model_ledger as ledger
+
+        def call(model, prompt):
+            return next(out for desc, out in answers.items() if f"变更描述：{desc}" in prompt), {}, "archived"
+        with tempfile.TemporaryDirectory() as d, patch.dict(ledger.VENDORS, {"google": ("Google", call)}), \
+                patch.object(ledger, "load_cases", lambda: [c for c in ALL_CASES if c["description"] in answers]), \
+                contextlib.redirect_stdout(io.StringIO()):
+            a = ledger.run_vendor("google", "archived", "test", out_dir=Path(d), interval_s=0)
+        return [c["case"] for c in a["cases"] if not c["hit"]], len(a["cases"])
+
+    def test_archived_gemini_outputs_not_regressed(self):
+        for f, n in (("2026-12-16", 12), ("2026-12-24", 11)):
+            arch = json.loads((ROOT / f"docs/model-runs/{f}-google-gemini-flash-lite-latest.json")
+                              .read_text(encoding="utf-8"))
+            with self.subTest(f):
+                self.assertEqual(self.rescore({c["description"]: c["attempts"][-1]["raw_output"]
+                                               for c in arch["cases"]}), ([], n))
+
+
+class SemanticGate(unittest.TestCase):
+    def test_not_an_instruction(self):
+        for u in ("R3 R4 不用换成2.2kΩ", "撤销昨天把R3 R4换成2.2kΩ的改动", "客户拒绝把R3 R4换成2.2kΩ",
+                  "把R3 R4换成2.2kΩ。等我确认后再执行", "只在仿真里把R3 R4换成2.2kΩ"):
+            with self.subTest(u):
+                self.assertIsNone(say(u, [T("R3", "2.2kΩ", u), T("R4", "2.2kΩ", u)])["replacements"])
+
+    def test_swapped_values_and_dropped_requirements(self):
+        u = "R3换成2.2kΩ R4换成3.3kΩ"
+        self.assertIsNone(say(u, [T("R3", "3.3kΩ", u), T("R4", "2.2kΩ", u)])["replacements"])
+        for u in ("把R3 R4从4.7kΩ换成2.2kΩ，左边那颗驱动芯片拿掉", "R3 R4换成2.2kΩ，功率要1W的",
+                  "R3 R4换成2.2kΩ，封装改0603"):
+            with self.subTest(u):
+                self.assertIsNone(say(u, [T("R3", "2.2kΩ", u), T("R4", "2.2kΩ", u)])["replacements"])
+
+    def test_natural_speech_passes(self):
+        for u in ("R3 R4上拉太弱，换成2.2kΩ", "R3和R4，换成2.2kΩ", "能不能帮我把R3 R4换成2.2kΩ",
+                  "把R3 R4换成2.2kΩ，其他不要改"):
+            with self.subTest(u):
+                self.assertEqual(say(u, [T("R3", "2.2kΩ", u), T("R4", "2.2kΩ", u)])["status"], "READY")
 
 
 class DocsMatchCode(unittest.TestCase):

@@ -186,7 +186,8 @@ def _intent_errors(design: Design, order: ChangeOrder) -> list:
         return errors
     if not order.intent:
         return errors
-    gate_errors = validate_intent(order.intent, refs, source_text=order.description)
+    gate_errors = validate_intent(order.intent, refs, source_text=order.description,
+                                  part_of={c.ref: c.part for c in design.components})
     if gate_errors:
         errors.extend(f"模型意图未过输出门：{e}" for e in gate_errors)
         return errors

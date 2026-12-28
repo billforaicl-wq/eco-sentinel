@@ -8,17 +8,21 @@ class Scoring(unittest.TestCase):
     def test_full_match(self):
         d=L.score_case("C8","param_change",{"targets":[
             {"refdes":"R3","attribute":"value","to_val":"470Ω"},
-            {"refdes":"C2","attribute":"value","to_val":"1µF"}]},"READY")
+            {"refdes":"C2","attribute":"value","to_val":"1µF"}]},"BLOCKED_PENDING_SIGNOFF")
         self.assertTrue(d["targets_ok"] and d["receipt_ok"])
     def test_wrong_value_fails(self):
         d=L.score_case("C1","param_change",{"targets":[
             {"refdes":"R3","attribute":"value","to_val":"330Ω"}]},"READY")
         self.assertFalse(d["targets_ok"])
-    def test_blocked_receipt_fails_c8(self):
+    def test_ready_receipt_fails_c8(self):
         d=L.score_case("C8","param_change",{"targets":[
             {"refdes":"R3","attribute":"value","to_val":"470Ω"},
-            {"refdes":"C2","attribute":"value","to_val":"1uF"}]},"BLOCKED_PENDING_SIGNOFF")
+            {"refdes":"C2","attribute":"value","to_val":"1uF"}]},"READY")
         self.assertFalse(d["receipt_ok"])
+    def test_regulator_part_number_equals_its_voltage(self):
+        for v,ok in (("AMS1117-5.0",True),("AMS1117-3.3",False)):
+            d=L.score_case("C2","power_change",{"targets":[{"refdes":"U2","attribute":"mpn","to_val":v}]},"BLOCKED_PENDING_SIGNOFF")
+            self.assertEqual(d["targets_ok"],ok,v)
     def test_refusal_empty_targets(self):
         d=L.score_case("C9","INSUFFICIENT_EVIDENCE",{"intent_type":"INSUFFICIENT_EVIDENCE"},"BLOCKED_PENDING_SIGNOFF")
         self.assertTrue(d["targets_ok"] and d["receipt_ok"])

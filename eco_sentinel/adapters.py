@@ -175,39 +175,111 @@ def _norm_text(text: str) -> str:
 
 
 
-_CLAUSE_SPLIT=re.compile(r"[，。；;！？?\n]+")
-_NEG_RE=re.compile(r"千万不要|不要|先别|别改|别换|禁止|不得|不许|勿")
-_HYP_RE=re.compile(r"如果|假如|假设|会怎样|是否|能不能|可不可以|吗\s*$")
-_ACTION_RE=re.compile(r"换掉|换成|替换|换|改成|改为|改|删掉|删除|删|加上|增加|加|去掉|降到|升到|顶上")
+_CLAUSE_SPLIT = re.compile(r"[，。；;！!？?\n]+")
+# 非执行语气线索。词表天然列不全，只作第一道筛；真正的放行依据是落板前的
+# 人工确认（tools/eda_gate.py，确认语与回执哈希绑定）。
+_NON_EXEC_RE = re.compile(
+    r"不要|不用|不需|不必|不建议|不能|不可|不得|不许|不换|不改|不宜|没必要|无需|别[换改动]|先别|甭|"
+    r"暂不|暂缓|暂时不|撤销|撤回|取消|拒绝|否决|停止|算了|禁止|勿|不同意|先放一放|"
+    r"如果|假如|假设|假使|万一|要是|要不要|是否|会怎样|怎么办|影响|评估|仿真|模拟|"
+    r"已经|之前|上一版|下一版|上次|昨天|原来想|等.{0,8}(?:确认|批准|通知)|再说|"
+    r"don'?t|do not|never|what if|should we", re.I)
+_POLITE_RE = re.compile(r"(?:能不能|可不可以|能否|可以)(?=帮|把|请)")
+_ACTION_RE = re.compile(
+    r"换掉|换成|换个|替换|更换|换|改成|改为|改到|改用|删掉|删除|删|拿掉|去掉|拆掉|"
+    r"加上|增加|新增|降到|升到|升级|挪到|挪|移到|重布|改(?=\s*\d)")
+_UNIT_QTY_RE = re.compile(
+    r"(?<![A-Za-z0-9.\-])\d+(?:\.\d+)?\s*(?:[kKMmunpµμ]?(?:Ω|ohm|F|V|W|A|Hz)|%|℃)")
 
-def _clause_errors(targets, whitelist, source_text):
-    """分句核对（终审P0-1）：位号与新值同分句；目标分句否定/假设/疑问停手；
-    有动作无位号分句停手（漏项）。C11否定分句无位号无目标值=排除项，放行。"""
-    errors=[]; clauses=[c.strip() for c in _CLAUSE_SPLIT.split(source_text or "") if c.strip()]
-    def qty_match(clause,val):
-        q=_parse_quantity(val or "")
-        return q is not None and any(abs(x-q)<=max(1e-9,abs(q)*0.01) for x in quantities_in_text(clause))
-    def val_in(clause,t):
-        if t.get("attribute") in ("value","voltage"): return qty_match(clause,t.get("to_val",""))
-        return bool(t.get("to_val")) and _norm_text(t["to_val"]) in _norm_text(clause)
+
+def _value_spans(text: str, val: str, attribute: str) -> list:
+    """新值在原文出现的位置：量值按数值比，料号/封装按文本比。"""
+    if attribute in ("value", "voltage"):
+        q = _parse_quantity(val or "")
+        if q is None:
+            return []
+        out = []
+        for m in _QTY_TOKEN_RE.finditer(text):
+            x = _parse_quantity(m.group(0).strip())
+            if x is not None and abs(x - q) <= max(1e-15, abs(q) * 1e-6):
+                out.append(m.start())
+        return out
+    return [m.start() for m in re.finditer(re.escape(val or "\0"), text, re.I)]
+
+
+def _clause_errors(targets, whitelist, source_text, part_of=None):
+    """按位号绑定核对（不再要求位号与新值在同一分句）。
+
+    原文按位号出现处切段，每段里的值归该段位号，相邻位号（R3 R4）共用
+    后一段；新值须落在自己那一段，否则视为写反或串话。位号没写、写了现
+    料号的，现料号当位号用。非执行语气、多出来的动作、没人认领的带单位
+    量值一律停手。
+    """
+    text = _POLITE_RE.sub(lambda m: " " * len(m.group(0)), source_text or "")
+    part_of = part_of or {}
+    errors = []
+    refs = [t.get("refdes") for t in targets if t.get("refdes") in whitelist]
+    marks = [(m.start(1), m.end(1), m.group(1)) for m in _REFDES_RE.finditer(text.upper())
+             if m.group(1) in whitelist]
+    for ref in refs:
+        part = part_of.get(ref) or ""
+        if part and ref not in {m[2] for m in marks}:
+            marks += [(m.start(), m.end(), ref) for m in re.finditer(re.escape(part), text)]
+    marks.sort()
+    segs = []
+    for i in range(len(marks)):
+        j = i
+        while j + 1 < len(marks) and re.fullmatch(
+                r"[\s、,，和与及跟/&]*", text[marks[j][1]:marks[j + 1][0]]):
+            j += 1
+        end = marks[j + 1][0] if j + 1 < len(marks) else len(text)
+        segs.append((marks[i][2], marks[j][1], end))
+    if "分别" in text or "依次" in text:
+        errors.append("分句核对：含「分别/依次」的并列赋值不自动配对，停手请逐个写明")
+    claimed = []
     for t in targets:
-        ref=t.get("refdes")
-        if ref not in whitelist: continue
-        hit=[c for c in clauses if ref in mentioned_refdes(c,whitelist) and val_in(c,t)]
-        if not hit:
-            errors.append(f"分句核对：{ref} 与新值 {t.get('to_val')!r} 未出现在同一分句（疑似值写反/串话），停手待签核")
-        for c in clauses:
-            if (_NEG_RE.search(c) or _HYP_RE.search(c)) and (ref in mentioned_refdes(c,whitelist) or val_in(c,t)):
-                errors.append(f"分句核对：{ref} 所在分句含否定/假设/疑问 {c!r}，不是执行指令，停手待签核"); break
-    for c in clauses:
-        if not _ACTION_RE.search(c) or mentioned_refdes(c,whitelist): continue
-        if _NEG_RE.search(c) and not any(val_in(c,t) for t in targets): continue
-        if any(val_in(c,t) or qty_match(c,t.get("from_val","")) for t in targets): continue
-        if any(t.get("to_val") and _norm_text(t["to_val"]) in _norm_text(c) for t in targets): continue
-        errors.append(f"分句核对：分句 {c!r} 有变更动作却无对应位号（疑似漏项），停手待签核")
+        ref = t.get("refdes")
+        if ref not in whitelist:
+            continue
+        spans = _value_spans(text, t.get("to_val", ""), t.get("attribute"))
+        ok = [p for r, a, b in segs if r == ref for p in spans if a <= p < b]
+        claimed += ok
+        if not ok:
+            errors.append(f"分句核对：{ref} 与新值 {t.get('to_val')!r} 在原文里对不上号"
+                          "（疑似值写反/串话），停手待签核")
+    pos, loose = 0, []
+    for c in _CLAUSE_SPLIT.split(text):
+        start = text.index(c, pos) if c else pos
+        pos = start + len(c)
+        has_target = any(start <= m[0] < pos and m[2] in refs for m in marks) or any(
+            start <= p < pos for p in claimed)
+        others = re.search(r"别的|其他|其它|其余", c)
+        if _NON_EXEC_RE.search(c):
+            if not others and (has_target or re.search(
+                    r"算了|撤销|撤回|取消|暂缓|确认|批准|再说|先别|不改了|先放|下一版", c)):
+                errors.append(f"分句核对：分句 {c.strip()!r} 不是执行指令"
+                              "（否定/假设/疑问/撤回），停手待签核")
+            continue
+        for m in _ACTION_RE.finditer(c):
+            after = start + m.end()
+            if not any(after <= p < pos for p in claimed):  # 动作后面没有任何一个目标新值
+                loose.append(c)
+    if loose:
+        errors.append(f"分句核对：分句 {loose[0].strip()!r} 有变更动作却没有对应的新值"
+                      "（疑似漏项），停手待签核")
+    known = [_parse_quantity(str(t.get(k, ""))) for t in targets for k in ("from_val", "to_val")]
+    for t in targets:
+        known += quantities_in_text(f"{t.get('to_val', '')} {t.get('from_val', '')}")
+    for m in _UNIT_QTY_RE.finditer(text):
+        q = _parse_quantity(m.group(0).strip())
+        if q is not None and not any(k is not None and abs(k - q) <= abs(q) * 1e-6 for k in known):
+            errors.append(f"分句核对：量值 {m.group(0).strip()!r} 没有对应的变更条目"
+                          "（附加要求可能被丢掉），停手待签核")
     return errors
 
-def validate_intent(payload: dict, refdes_whitelist: set, source_text: str = "") -> list:
+
+def validate_intent(payload: dict, refdes_whitelist: set, source_text: str = "",
+                    part_of: dict | None = None) -> list:
     """校验模型输出的结构化意图，返回错误清单（空 = 通过）。
 
     输出门保证结构合法与可追溯，不保证意图解析正确：语义合法但选错
@@ -264,7 +336,8 @@ def validate_intent(payload: dict, refdes_whitelist: set, source_text: str = "")
             elif _norm_text(span) not in _norm_text(source_text):
                 errors.append(f"targets[{i}].source_span 不是变更单原文子串: {span!r}")
     if source_text:
-        errors.extend(_clause_errors(targets, refdes_whitelist, source_text))
+        errors.extend(_clause_errors([t for t in targets if isinstance(t, dict)],
+                                     refdes_whitelist, source_text, part_of))
         mentioned = mentioned_refdes(source_text, refdes_whitelist)
         missing = sorted(mentioned - target_refs)
         if missing:
@@ -273,7 +346,8 @@ def validate_intent(payload: dict, refdes_whitelist: set, source_text: str = "")
 
 
 def run_with_repair(
-    produce, refdes_whitelist: set, max_retries: int = MAX_REPAIR_RETRIES, source_text: str = ""
+    produce, refdes_whitelist: set, max_retries: int = MAX_REPAIR_RETRIES, source_text: str = "",
+    part_of: dict | None = None
 ) -> dict:
     """有界修复回路：produce(errors) 产出意图 payload，errors 为上轮校验错误。
 
@@ -285,7 +359,8 @@ def run_with_repair(
     payload = None
     for attempt in range(max_retries + 1):
         payload = produce(errors)
-        errors = validate_intent(payload, refdes_whitelist, source_text=source_text)
+        errors = validate_intent(payload, refdes_whitelist, source_text=source_text,
+                                 part_of=part_of)
         if not errors:
             return {"status": "OK", "payload": payload, "repair_count": attempt, "errors": []}
     return {

@@ -35,7 +35,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from eco_sentinel.adapters import Classification, ModelAdapter, run_with_repair
+from eco_sentinel.adapters import (Classification, ModelAdapter, decode_part_voltage,
+                                   part_family, run_with_repair)
 from eco_sentinel.engine import Sentinel
 from eco_sentinel.io import load_change_order, load_design
 
@@ -63,7 +64,8 @@ EXPECTED_TARGETS = {
     "C5": ({("R3", "value", "470")}, "READY"),
     "C6": ({("U2", "voltage", "5V")}, "BLOCKED_PENDING_SIGNOFF"),
     "C7": ({("J1", "mpn", "TYPEC-31-M-17")}, "READY_WITH_WAIVER"),
-    "C8": ({("R3", "value", "470"), ("C2", "value", "1UF")}, "READY"),
+    # C2 在合成工程里没有登记容值，引擎对不上现值必停手：标准答案也只能是 BLOCKED
+    "C8": ({("R3", "value", "470"), ("C2", "value", "1UF")}, "BLOCKED_PENDING_SIGNOFF"),
     "C9": (set(), "BLOCKED_PENDING_SIGNOFF"),
     "C10": (set(), "BLOCKED_PENDING_SIGNOFF"),
     "C11": ({("R3", "value", "470")}, "READY"),
@@ -80,12 +82,21 @@ def _norm_val(v) -> str:
         return num_s + (m.group(2) or "")
     return s
 
+def _canon_target(t: dict) -> tuple:
+    """换稳压器可以报电压也可以报料号，料号能解出电压时按电压比（C2/C6/C12）。"""
+    ref, attr, val = str(t.get("refdes", "")).upper(), str(t.get("attribute", "")), t.get("to_val")
+    if attr == "mpn" and part_family(str(val or "")) == "regulator":
+        v = decode_part_voltage(str(val or ""))
+        if v is not None and abs(v - 3.3) > 1e-9:  # 同压替代料仍按料号比（C4）
+            return ref, "voltage", _norm_val(f"{v}V")
+    return ref, attr, _norm_val(val)
+
+
 def score_case(case_id, actual, payload, receipt_status):
     exp_targets, exp_status = EXPECTED_TARGETS[case_id]
     got = set()
     if isinstance(payload, dict):
-        for t in payload.get("targets") or []:
-            got.add((str(t.get("refdes", "")).upper(), str(t.get("attribute", "")), _norm_val(t.get("to_val"))))
+        got = {_canon_target(t) for t in payload.get("targets") or [] if isinstance(t, dict)}
     detail = {
         "targets_expected": sorted(map(list, exp_targets)),
         "targets_got": sorted(map(list, got)),
@@ -342,7 +353,8 @@ def run_vendor(vendor: str, model: str, commit_sha: str,
             )
             return extract_json(raw)
 
-        gate = run_with_repair(produce, whitelist, source_text=order.description)
+        gate = run_with_repair(produce, whitelist, source_text=order.description,
+                               part_of={c.ref: c.part for c in design.components})
         if gate["status"] == "OK":
             intent = gate["payload"].get("intent_type", "")
             actual = INTENT_TO_CATEGORY.get(intent, intent)
