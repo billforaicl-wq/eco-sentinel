@@ -178,11 +178,15 @@ class TestLedgerIncrementalArchive(unittest.TestCase):
         orig_root = ledger.ROOT
         with tempfile.TemporaryDirectory() as td:
             ledger.VENDORS["google"] = ("Google", fake_call)
+            orig_backoff = ledger.call_with_backoff
+            # 退避逻辑另有单测；这里不真睡 5+15+45 秒，否则 reproduce 从 1.5 秒变 67 秒
+            ledger.call_with_backoff = lambda call, m, p: orig_backoff(call, m, p, sleep=lambda s: None)
             try:
                 with self.assertRaises(RuntimeError):
                     ledger.run_vendor("google", "fake-model", "abc1234",
                                       out_dir=Path(td), interval_s=0)
             finally:
+                ledger.call_with_backoff = orig_backoff
                 ledger.VENDORS.clear()
                 ledger.VENDORS.update(orig_vendors)
                 ledger.ROOT = orig_root

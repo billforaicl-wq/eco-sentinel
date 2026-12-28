@@ -67,8 +67,8 @@ class TestNumbersAndCapacitor(unittest.TestCase):
 
     def test_demo_numbers(self):
         d1, d2 = self.run_demo("D1"), self.run_demo("D2")
-        self.assertEqual(d1["receipt"]["equation"], "8 = 8 + 0 + 0")
-        self.assertEqual(d2["receipt"]["equation"], "13 = 0 + 13 + 0")
+        self.assertEqual(d1["receipt"]["equation"], "5 = 5 + 0 + 0")
+        self.assertEqual(d2["receipt"]["equation"], "12 = 0 + 12 + 0")
         first = d2["receipt"]["signoff_sheet"]["blocked_by"][0]
         self.assertEqual(first["constraint_id"], "C-PWR-3V3", d2["receipt"]["signoff_sheet"])
 
@@ -96,8 +96,8 @@ class TestBindingAndNaming(unittest.TestCase):
         self.assertIn("BoardSentinel", readme)
         self.assertIn("无关", readme)
         self.assertNotIn("治理层无人值守", readme)
-        self.assertIn("8 = 8 + 0 + 0", readme)
-        self.assertIn("13 = 0 + 13 + 0", readme)
+        self.assertIn("5 = 5 + 0 + 0", readme)
+        self.assertIn("12 = 0 + 12 + 0", readme)
 
 if __name__ == "__main__":
     unittest.main()

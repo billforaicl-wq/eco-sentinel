@@ -20,6 +20,10 @@
   D2 触锁拦截：U4 换 5V 稳压，期望 BLOCKED、无换料清单
   D3 信息不足：只说发热优化，期望拒答停手、无换料清单
 
+任意一句话（不限于上面三条）：
+  python3 tools/demo_live.py --live --say "把C10从100nF降到10nF" --emit out/c10
+  --emit 写出 receipt.json / change.json，交给 tools/eda_executor.py 落板
+
 用法：
   python3 tools/demo_live.py --live [--only D1] [--out docs/demo-runs/x.json]
   python3 tools/demo_live.py --replay docs/demo-replay-rev3.json
@@ -32,6 +36,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import asdict
 from datetime import date
 from pathlib import Path
@@ -49,6 +54,7 @@ from eco_sentinel.io import load_design
 from eco_sentinel.model import Change, ChangeOrder
 from run_model_ledger import build_prompt, call_google, extract_json
 import eda_apply
+import term_view
 
 DESIGN_CASE = "case6_real_rev3_reverify"  # rev3-4layer 真实工程设计
 PROJECT_COPY = "/tmp/eco-demo/rev3-copy.eprj3"  # 英文路径占位，实跑换副本路径
@@ -130,23 +136,29 @@ def derive_order(design, description: str, intent: dict,
         for t in intent.get("targets", []):
             ref, attr, to_val = t["refdes"], t.get("attribute"), str(t.get("to_val", ""))
             comp = design.component(ref)
-            nets = [n.name for n in design.nets
-                    if any(p.get("ref") == ref for p in n.pins)]
+            # 口语没说影响哪些网络就留空，由图谱按器件与参数推导。以前把器件所挂
+            # 网络全申报进去，GND、5V 也被当成「电气性质已改变」，同一处改动在
+            # 口语链算成 8/13、13/13，在案例里是 5/13、10/13。
+            nets = []
             if attr == "value":
                 qty = _parse_quantity(to_val)
                 is_cap = (part_family(comp.part)=="capacitor" or ref.startswith("C")
                           or any(k.startswith("capacitance") for k in comp.params)
                           or re.search(r"[pnuµμ]F", to_val or ""))
                 if is_cap and qty:
-                    nf = qty/1e-9 if qty < 1e-3 else qty  # 10nF解析为1e-8
+                    nf = round(qty / 1e-9, 9) if qty < 1e-3 else qty  # 0.1uF 与 100nF 同值
+                    key = next((k for k in comp.params if k.startswith("capacitance")),
+                               "capacitance_nf")
+                    val = round(nf * {"capacitance_pf": 1e3, "capacitance_nf": 1.0,
+                                      "capacitance_uf": 1e-3}[key], 9)
                     part = _capacitor_part_for(comp, nf)
                     if part:
                         changes.append(Change(type="part_replace", ref=ref, new_part=part,
-                            new_params={"capacitance_nf": nf},
+                            new_params={key: val},
                             new_footprint=comp.footprint, affects_nets=nets))
                     else:
                         changes.append(Change(type="param_change", ref=ref,
-                            param="capacitance_nf", new=nf, affects_nets=nets))
+                            param=key, new=val, affects_nets=nets))
                 else:
                     part = _resistor_part_for(comp, qty) if qty else None
                     if part:
@@ -236,7 +248,8 @@ def run_case(design, case: dict, produce, mode: str) -> dict:
     try:
         plan = eda_apply.plan_from_receipt(
             PROJECT_COPY, receipt.to_dict(), order_dict,
-            expected_design_snapshot_hash=receipt.design_snapshot_hash).replacements
+            expected_design_snapshot_hash=receipt.design_snapshot_hash,
+            design=design).replacements
     except ValueError as e:
         plan_error = str(e)
     return {"id": case["id"], "mode": mode, "utterance": case["utterance"],
@@ -253,20 +266,28 @@ def main() -> int:
     mode.add_argument("--live", action="store_true", help="真模型调用，无 key 报错")
     mode.add_argument("--replay", metavar="FILE", help="重放留档模型输出（标注 REPLAY）")
     ap.add_argument("--only", choices=[c["id"] for c in DEMO_CASES])
+    ap.add_argument("--say", metavar="一句话", help="任意口语变更（只能配 --live）")
+    ap.add_argument("--emit", metavar="DIR", help="写出 receipt.json / change.json 给落板执行器")
     ap.add_argument("--out", help="留档 JSON 路径")
     args = ap.parse_args()
+    if args.say and not args.live:
+        ap.error("--say 只能配 --live：重放档里没有这句话的模型输出，不拿别的输出顶替")
+    if args.emit and not (args.say or args.only):
+        ap.error("--emit 一次只交接一张回执，请配 --say 或 --only")
 
     design = load_design(ROOT / "tests" / "cases" / DESIGN_CASE / "design.json")
     cases = [c for c in DEMO_CASES if not args.only or c["id"] == args.only]
+    if args.say:
+        cases = [{"id": "SAY", "utterance": args.say, "expect": ""}]
     replay = {}
     if args.replay:
         replay = {r["id"]: r["raw_output"] for r in
                   json.loads(Path(args.replay).read_text(encoding="utf-8"))["cases"]}
     results = []
     for case in cases:
-        attempts = []
+        attempts, seen = [], {"s": 0.0, "ver": None}
 
-        def produce(errors, _case=case, _attempts=attempts):
+        def produce(errors, _case=case, _attempts=attempts, _seen=seen):
             if args.replay:
                 if _case["id"] not in replay:
                     raise ModelUnavailable(f"重放档缺 {_case['id']}，不出回执")
@@ -278,16 +299,22 @@ def main() -> int:
                                + _attempts[-1] + "\n校验错误：\n- " + "\n- ".join(errors)
                                + "\n请修正后重新只输出一个 JSON 对象，"
                                  "source_span 必须逐字照抄变更描述原文片段。")
-                raw, _usage, _ver = _live_call(prompt)  # 异常向上抛，不出回执
+                t0 = time.time()
+                raw, _usage, _seen["ver"] = _live_call(prompt)  # 异常向上抛，不出回执
+                _seen["s"] += time.time() - t0
             _attempts.append(raw)
             return extract_json(raw)
 
         r = run_case(design, case, produce, "LIVE" if args.live else "REPLAY")
         r["raw_outputs"] = attempts
+        r["elapsed_s"], r["model_version"] = round(seen["s"], 2), seen["ver"]
         results.append(r)
-        print(f"[{r['mode']}] {r['id']} {r['utterance']}\n"
-              f"  回执 {r['status']}（期望 {r['expect']}）"
-              f" 换料清单 {r['replacements'] or '无（闸门拒绝落板）'}")
+        print("\n".join(term_view.lines(r, design, color=sys.stdout.isatty())) + "\n")
+        if args.emit:
+            d = Path(args.emit); d.mkdir(parents=True, exist_ok=True)
+            for name, obj in (("receipt.json", r["receipt"]), ("change.json", r["order"])):
+                (d / name).write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"已写出 {d}/receipt.json 与 {d}/change.json")
     out = Path(args.out) if args.out else (
         ROOT / "docs" / "demo-runs" /
         f"{date.today().isoformat()}-{'live' if args.live else 'replay'}.json")

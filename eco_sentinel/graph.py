@@ -137,6 +137,16 @@ def _bbox_gap(a: dict, b: dict) -> float | None:
     return math.hypot(max(dx, 0.0), max(dy, 0.0))
 
 
+def capacitance_kept(params: dict, ch) -> bool:
+    """容值同值或加大（改参数与换料同口径）：不动锁定轨，也不算容值减小。"""
+    new = {k: v for k, v in ch.new_params.items() if k.startswith("capacitance")}
+    if ch.type == "param_change" and ch.param.startswith("capacitance"):
+        new = {ch.param: ch.new}
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    return bool(new) and all(num(params.get(k)) and num(v) and v >= params[k] * (1 - 1e-6)
+                             for k, v in new.items())
+
+
 def derived_changed_nets(design: Design, graph: "ImpactGraph", ch) -> set:
     """图谱推导的受影响网络（affects_nets 只能在此基础上扩大）。
 
@@ -152,14 +162,7 @@ def derived_changed_nets(design: Design, graph: "ImpactGraph", ch) -> set:
         return derived
     comp = next((c for c in design.components if c.ref == ch.ref), None)
     params = comp.params if comp else {}
-    # 去耦方向判断（case7 误拦修复）：容值同值/加大不是去耦削弱，
-    # 不触发电源轨特判；只有容值减小才波及锁定轨。
-    cap_weakened = True
-    if ch.type == "param_change" and ch.param.startswith("capacitance"):
-        old = params.get(ch.param)
-        if isinstance(old, (int, float)) and isinstance(ch.new, (int, float)) \
-                and ch.new >= old:
-            cap_weakened = False
+    cap_weakened = not capacitance_kept(params, ch)
     shunt = cap_weakened and seed_nets <= critical and (
         ch.ref.startswith("C") or any(k.startswith("capacitance") for k in params)
     )  # 只接电源/时钟+地的电容：去耦/负载电容类

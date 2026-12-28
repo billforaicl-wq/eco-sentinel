@@ -8,15 +8,11 @@
    原理图无此器件，导入按原理图同步即被删（存量「网表不一致」疑因）；
 3. 保存关会话重开，改动持久。
 
-U6 处理方案（分步实跑，干净基线未一次跑通，见 docs/eda-apply-b0b1.md）：
-导入前备份 U6
-全部属性（位姿/层/料号）→ 在原理图用系统库 libraryUuid add 同器件 →
-importChanges 同步到 PCB（U6 不再被删）→ modify 把 PCB 上 U6 位姿改回
-备份值 → 对账。任一步失败失败关闭（ok:false 立即停），绝不静默丢件。
-分步实跑记录：full1 干净副本导入丢 U6，full6 脏副本补回 U6 后 295 件、
-网络 74、DRC 1→0；尚未从干净基线一次跑通，不称一键已验证。B0/B1
-干净基线方案见 docs/eda-apply-b0b1.md。DRC 1→0 不证明 U6 恢复
-（294 件 DRC 也为 0），U6 在位须 BOM 对账单独证明。
+U6 处理方案（B0/B1 干净基线 2026-12-22 连跑两次通过，证据见
+docs/evidence/b0b1/）：导入前备份 U6 位姿 → 原理图用系统库 libraryUuid
+add 同器件 → importChanges 同步到 PCB（U6 不再被删）→ modify 把 U6 位姿
+改回备份值 → 对账。任一步失败立即停，绝不静默丢件。DRC 1→0 不证明 U6
+恢复（294 件 DRC 也为 0），U6 在位须由器件表对账单独证明。
 
 闭环步骤：副本英文无空格路径 → 基线导出(BOM/网表/DRC) → 备份 U6 →
 replace 换料 → 原理图 add U6（系统库 libraryUuid）→ importChanges →
@@ -77,12 +73,13 @@ def validate_plan(plan: ApplyPlan) -> list[str]:
 def plan_from_receipt(project_copy: str, receipt: dict, order: dict,
                       pcb_only_designators: list | None = None,
                       expected_design_snapshot_hash: str | None = None,
-                      project_file_hash: str | None = None) -> ApplyPlan:
+                      project_file_hash: str | None = None, design=None) -> ApplyPlan:
     """换料清单只由回执驱动生成（Opus5.6 P0-3，写死 R3/R4 已删）。
 
     闸门：receipt.status 须 READY、applied、方程闭合；receipt.hash 须
     与核心字段复算一致；order 全文哈希须等于 receipt.change_order_hash
-    （改单即拒）；换料清单只取 order 中 part_replace 条目，非空。
+    （改单即拒）；order 只许有 part_replace 条目，非空。传入 design 时现场
+    重算结论（eda_gate.recheck_receipt），不信回执自报的 READY。
     任一不过抛 ValueError，不生成计划、不落板。"""
     import hashlib
     def canon(o):
@@ -118,12 +115,17 @@ def plan_from_receipt(project_copy: str, receipt: dict, order: dict,
     from eco_sentinel.model import ChangeOrder
     if canon(asdict(ChangeOrder.from_dict(order))) != receipt.get("change_order_hash"):
         raise ValueError("变更单哈希与回执绑定不一致（改单），拒绝落板")
+    if design is not None:
+        from eda_gate import recheck_receipt
+        recheck_receipt(design, order, receipt)
     replacements = {}
     for ch in order.get("changes", []):
-        if ch.get("type") == "part_replace":
-            if ch["ref"] in replacements:
-                raise ValueError(f"{ch['ref']} 重复 part_replace 条目，拒绝落板")
-            replacements[ch["ref"]] = ch.get("new_part", "")
+        if ch.get("type") != "part_replace":
+            raise ValueError(f"{ch.get('ref')} 是 {ch.get('type')}，执行器只会换料，"
+                             "不静默丢弃，拒绝落板")
+        if ch["ref"] in replacements:
+            raise ValueError(f"{ch['ref']} 重复 part_replace 条目，拒绝落板")
+        replacements[ch["ref"]] = ch.get("new_part", "")
     if not replacements:
         raise ValueError("回执无 part_replace 条目，无换料清单，拒绝落板")
     plan = ApplyPlan(project_copy, replacements,
@@ -223,7 +225,6 @@ def build_js_steps(plan: ApplyPlan, project_id: str = "", backup: dict | None = 
     PCB 器件经 getAllPrimitiveId()+get(ids)+getState_* 读取。
     backup 为 backup_pcb_only 步的实际返回（执行器串回），sch_add 与
     modify_restore_pose 只认这份备份，备份缺失即停手。"""
-    targets = json.dumps(sorted(plan.replacements))
     pcb_only = json.dumps(plan.pcb_only_designators)
     repl = json.dumps(plan.replacements)
     header = (
@@ -242,15 +243,29 @@ def build_js_steps(plan: ApplyPlan, project_id: str = "", backup: dict | None = 
         " const comps = await eda.pcb_PrimitiveComponent.get(ids);"
         " return Array.isArray(comps) ? comps : Object.values(comps); }\n"
         "const __des = c => { try { return c.getState_Designator(); } catch (e) { return c.designator; } };\n"
+        # 源数据接口返回 {ok, value|error}；12-22 实跑里见过返回 JSON 字符串，两种都认
+        "const __must = (r, what) => { const v = typeof r === 'string' ? JSON.parse(r) : r;"
+        " if (!v || v.ok !== true) throw new Error(what + ' failed: ' + JSON.stringify(v)); return v; };\n"
     )
-    steps = [
-        {"step": "baseline_export", "js": """
+    # 现场导出走 B0/B1 证据同款字段（mpn/name/x/y/layer/rot）。getBomFile 返回
+    # File 对象，String() 后只剩 "[object File]"，不能拿来对账，故不用。
+    export_js = """
 await __openPcb();
-const bom = await eda.pcb_ManufactureData.getBomFile();
-const nets = await eda.pcb_Net.getAllNets();
-const drc = await eda.pcb_Drc.checkDetailed();
-return {bom: String(bom), nets, drc};
-"""},
+const comps = {};
+const __get = (c, f) => { try { return c[f](); } catch (e) { return undefined; } };
+for (const c of await __pcbComps()) {
+  comps[__des(c)] = {mpn: __get(c, 'getState_ManufacturerId'), name: __get(c, 'getState_Name'),
+    x: __get(c, 'getState_X'), y: __get(c, 'getState_Y'),
+    layer: __get(c, 'getState_Layer'), rot: __get(c, 'getState_Rotation')};
+}
+const nets = (await eda.pcb_Net.getAllNets()).map(n => typeof n === 'string' ? n : (n.net || n.name)).sort();
+const d = await eda.pcb_Drc.checkDetailed();
+const drc = {state: d.state, total: d.totalCount ?? d.total, violations: d.violations || []};
+let netlist = ''; try { netlist = await eda.pcb_Net.getNetlist(); } catch (e) {}
+return {comps, nets, drc, netlist};
+"""
+    steps = [
+        {"step": "baseline_export", "js": export_js},
         {"step": "backup_pcb_only", "js": f"""
 await __openPcb();
 const want = {pcb_only};
@@ -279,14 +294,12 @@ const out = {{}};
 for (const [des, part] of Object.entries(repl)) {{
   const c = src.find(x => x.designator === des);
   if (!c) throw new Error(des + ' NOT_FOUND');
-  const r = await eda.sch_SourcePrimitiveComponent.replace({{
+  out[des] = __must(await eda.sch_SourcePrimitiveComponent.replace({{
     projectId, schematicName: 'Schematic1', pageName: 'P1',
-    primitiveId: c.primitiveId, libraryUuid: sysLib, name: part}});
-  if (!r || r.ok === false) throw new Error(des + ' replace failed: ' + JSON.stringify(r));
-  out[des] = r;
+    primitiveId: c.primitiveId, libraryUuid: sysLib, name: part}}), des + ' replace');
 }}
 await __sleep(2000);
-await eda.sch_Document.waitForAllDocsConsistent();
+__must(await eda.sch_Document.waitForAllDocsConsistent(), 'waitForAllDocsConsistent');
 return out;
 """},
         {"step": "sch_add_pcb_only", "js": f"""
@@ -305,20 +318,19 @@ for (const des of want) {{
   const part = (b.part && b.part !== '={{Value}}' && b.part !== '={{Manufacturer Part}}')
     ? b.part : KNOWN_PART_NAME[des];
   if (!part) throw new Error(des + ' PART_NAME_UNKNOWN，停手不猜');
-  const r = await eda.sch_SourcePrimitiveComponent.add({{
+  out[des] = __must(await eda.sch_SourcePrimitiveComponent.add({{
     projectId, schematicName: 'Schematic1', pageName: 'P1',
-    libraryUuid: sysLib, name: part, x: 2000, y: 2000, designator: des}});
-  if (!r || r.ok === false) throw new Error(des + ' add failed: ' + JSON.stringify(r));
-  out[des] = r;
+    libraryUuid: sysLib, name: part, x: 2000, y: 2000, designator: des}}), des + ' add');
 }}
 await __sleep(2000);
-await eda.sch_Document.waitForAllDocsConsistent();
+__must(await eda.sch_Document.waitForAllDocsConsistent(), 'waitForAllDocsConsistent');
 return out;
 """},
         {"step": "import_changes", "js": """
 await __openPcb();
 const r = await eda.pcb_Document.importChanges(undefined, true);
-if (r && r.ok === false) throw new Error('importChanges failed: ' + JSON.stringify(r));
+// 官方接口返回布尔值，失败就是 false（@jlceda/pro-api-types PCB_Document.importChanges）
+if (r !== true) throw new Error('importChanges failed: ' + JSON.stringify(r));
 await __sleep(2000);
 return r;
 """},
@@ -359,14 +371,8 @@ if (!savePcb || !saveSch) throw new Error('save failed pcb=' + savePcb + ' sch='
 await __sleep(2000);
 return {savePcb, saveSch};
 """},
-        {"step": "reopen_verify_export", "js": f"""
-// 关会话重开副本后执行：复导出与基线对账（只变 {targets}）
-await __openPcb();
-const bom = await eda.pcb_ManufactureData.getBomFile();
-const nets = await eda.pcb_Net.getAllNets();
-const drc = await eda.pcb_Drc.checkDetailed();
-return {{bom: String(bom), nets, drc}};
-"""},
+        # 关会话重开后执行，与基线同一段导出，交 eda_gate.reconcile_exports 对账
+        {"step": "reopen_verify_export", "js": export_js},
     ]
     if schematic_has_pcb_only:  # B1：U6已在原理图，不再add、位姿不动（B1实跑无此两步）
         steps = [x for x in steps if x["step"] not in

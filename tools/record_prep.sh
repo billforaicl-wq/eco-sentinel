@@ -30,10 +30,17 @@ else
 fi
 cat <<EOF
 cd "$REPO"
-python3 tools/demo_live.py --live --only D1   # 合规换料 READY+换料清单
-python3 -m eco_sentinel.cli run-case tests/cases/case7_real_rev3_chain_lock  # C10间接触锁 BLOCKED 10=0+10+0（U4备用: demo_live --only D2）
-python3 tools/eda_executor.py --project ~/lceda-record/prompt-badge-4layer.eprj3 --receipt receipt.json --change change.json --design tests/cases/case6_real_rev3_reverify/design.json --session <SID>  # READY回执落板（干净态不加 --b1，执行器先补U6再换料）
-bash reproduce.sh                              # 收尾全过定格
+# ① 触锁：看着无害的一颗电容（真模型）
+python3 tools/demo_live.py --live --say "把C10从100nF降到10nF" --emit /tmp/eco/c10
+# ② 合规：真模型 → READY → 写出交接文件
+python3 tools/demo_live.py --live --say "把R3 R4从4.7kΩ换成2.2kΩ" --emit /tmp/eco/r34
+# ③ 落板：人工输入确认语 → 换料 → 关掉重开 → 对账（底板已补过 U6 时加 --b1）
+#    想先摆好窗口：lceda-pro open --path "$REC/prompt-badge-4layer.eprj3" --headless false，把返回的 sessionId 接在 --session 后面
+python3 tools/eda_executor.py --project "$REC/prompt-badge-4layer.eprj3" --receipt /tmp/eco/r34/receipt.json --change /tmp/eco/r34/change.json --design tests/cases/case6_real_rev3_reverify/design.json --out /tmp/eco/apply
+# ④ 收尾
+bash reproduce.sh
+# 可选：先做一块已补 U6 的录制底板，落板时画面里只有 R3/R4 在变
+python3 tools/eda_executor.py --prep-base --project "$REC/prompt-badge-4layer.eprj3" --design tests/cases/case6_real_rev3_reverify/design.json --out /tmp/eco/base
 EOF
 
 echo "== 3/4 打开 EDA =="
@@ -44,11 +51,7 @@ else
   echo "未找到嘉立创EDA(专业版).app，请手动打开后载入 $REC 副本" >&2
 fi
 
-echo "== 4/4 录制顺序（分镜 仓外分镜定版） =="
-cat <<'EOF'
-0-10s 开板全景 → 10-40s 落板段(连续不剪20-25s) → 40-58s 触锁段
-→ 58-72s BOM+DRC对账 → 72-84s reproduce定格
-鼠标不入镜；关通知；1920x1080；等待标倍速。
-口播以定版稿为准；增量通过不等于可投板，闸门恒HOLD。
-EOF
+echo "== 4/4 录前检查 =="
+echo "底板确认：PCB 里 2.2k 料号应为 0 处 → 实际 $(grep -c 0402WGF2201TCE "$REC/pcb/PCB1.epcb2" || true) 处"
+echo "关通知、菜单栏时钟打开秒显示、录屏工具里取消显示指针；增量通过不等于可投板，闸门恒 HOLD。"
 echo "RECORD_PREP_DONE"

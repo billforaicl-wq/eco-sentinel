@@ -176,14 +176,14 @@ def render_receipt_card(r: dict) -> str:
 </section>"""
 
 
-def render_report(receipts: list, title: str = "改版哨兵 ECO Sentinel · 可视化回执") -> str:
+def render_report(receipts: list, title: str = "ECO Sentinel · 可视化回执") -> str:
     cards = "\n".join(render_receipt_card(r) for r in receipts)
     passed = sum(1 for r in receipts if r.get("equation_ok"))
     ready = sum(1 for r in receipts if str(r.get("status", "")).startswith("READY"))
     blocked = sum(1 for r in receipts if "BLOCKED" in str(r.get("status", "")))
     hero = f"""
 <section class="hero">
-  <div class="hero-title">别人帮你把板画出来，哨兵管你改版先过锁。</div>
+  <div class="hero-title">对比工具告诉你改了什么，ECO Sentinel 告诉你哪些旧结论不能再信。</div>
   <div class="hero-grid">
     <div><b>{len(receipts)}</b><span>张回执</span></div>
     <div><b>{passed}/{len(receipts)}</b><span>方程成立</span></div>

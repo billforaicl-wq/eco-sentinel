@@ -25,7 +25,8 @@ from __future__ import annotations
 import math
 
 from .adapters import decode_part_resistance, decode_part_voltage
-from .graph import ImpactGraph, _bbox_gap, constraint_rail_nets, derived_changed_nets
+from .graph import (ImpactGraph, _bbox_gap, capacitance_kept, constraint_rail_nets,
+                    derived_changed_nets)
 from .model import ChangeOrder, Constraint, Design
 
 KNOWN_RULE_TYPES = ("param_equals", "param_range", "cost_max", "part_locked",
@@ -174,13 +175,9 @@ def find_touches(before: Design, after: Design, order: ChangeOrder) -> list:
         if not anchor_critical:
             continue
         for ch in order.changes:
-            # 去耦同值/加大不间接触锁（case7 误拦修复）：只有容值减小
-            # （去耦削弱）才波及锁定电源轨；说法与判定一致。
-            if ch.type == "param_change" and ch.param.startswith("capacitance"):
-                old = before.component(ch.ref).params.get(ch.param)
-                if isinstance(old, (int, float)) and isinstance(ch.new, (int, float)) \
-                        and ch.new >= old:
-                    continue
+            comp = before.component(ch.ref)
+            if capacitance_kept(comp.params, ch):
+                continue  # 容值同值/加大不间接触锁，改参数与换料同口径
             seed_nets = set(ch.affects_nets) | derived_changed_nets(before, graph, ch)
             hit = seed_nets & anchor_critical
             if hit:
@@ -190,7 +187,9 @@ def find_touches(before: Design, after: Design, order: ChangeOrder) -> list:
                     "description": con.description,
                     "kind": "间接触锁（经电源/时钟网二跳波及锁定锚点）",
                     "detail": f"{ch.ref} -> {sorted(hit)} -> {anchor}（锁定锚点），"
-                              "动了锁定电源轨上的去耦电容且容值减小（去耦削弱）须签核",
+                              + ("并联在锁定电源轨上的电容容值减小，须签核"
+                                 if any(k.startswith("capacitance") for k in comp.params)
+                                 else "改动波及锁定电源轨，须签核"),
                     "evidence": con.evidence,
                 })
                 touched_ids.add(con.id)

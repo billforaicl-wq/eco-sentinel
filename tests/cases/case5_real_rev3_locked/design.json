@@ -29,7 +29,9 @@
    "value": "CL05B104KO5NNNC",
    "footprint": "1136b2d472c75378",
    "cost": 0.0,
-   "params": {}
+   "params": {
+    "capacitance_nf": 100
+   }
   },
   {
    "ref": "C12",
@@ -37,7 +39,9 @@
    "value": "CL05B104KO5NNNC",
    "footprint": "1136b2d472c75378",
    "cost": 0.0,
-   "params": {}
+   "params": {
+    "capacitance_nf": 100
+   }
   },
   {
    "ref": "C13",
@@ -45,7 +49,9 @@
    "value": "CL05B104KO5NNNC",
    "footprint": "1136b2d472c75378",
    "cost": 0.0,
-   "params": {}
+   "params": {
+    "capacitance_nf": 100
+   }
   },
   {
    "ref": "C14",
@@ -69,7 +75,9 @@
    "value": "CL05B104KO5NNNC",
    "footprint": "1136b2d472c75378",
    "cost": 0.0,
-   "params": {}
+   "params": {
+    "capacitance_nf": 100
+   }
   },
   {
    "ref": "C17",
@@ -77,7 +85,9 @@
    "value": "CL05B104KO5NNNC",
    "footprint": "1136b2d472c75378",
    "cost": 0.0,
-   "params": {}
+   "params": {
+    "capacitance_nf": 100
+   }
   },
   {
    "ref": "C2",
@@ -85,7 +95,9 @@
    "value": "CL05B104KO5NNNC",
    "footprint": "1136b2d472c75378",
    "cost": 0.0,
-   "params": {}
+   "params": {
+    "capacitance_nf": 100
+   }
   },
   {
    "ref": "C3",
@@ -101,7 +113,9 @@
    "value": "CL05B104KO5NNNC",
    "footprint": "1136b2d472c75378",
    "cost": 0.0,
-   "params": {}
+   "params": {
+    "capacitance_nf": 100
+   }
   },
   {
    "ref": "C5",
@@ -145,7 +159,9 @@
    "value": "CL05B104KO5NNNC",
    "footprint": "1136b2d472c75378",
    "cost": 0.0,
-   "params": {}
+   "params": {
+    "capacitance_nf": 100
+   }
   },
   {
    "ref": "F1",
@@ -5603,15 +5619,15 @@
    "rule": {
     "type": "param_range",
     "ref": "R3",
-    "param": "resistance_ohm",
-    "min": 1700,
-    "max": 10000,
     "refs": [
      "R3",
      "R4",
      "R5",
      "R6"
-    ]
+    ],
+    "param": "resistance_ohm",
+    "min": 1700,
+    "max": 10000
    },
    "evidence": "我方标注 2026-12-16：依据器件型号与网络连接登记，非官方结论"
   },
@@ -5622,13 +5638,13 @@
    "rule": {
     "type": "param_range",
     "ref": "C7",
-    "param": "capacitance_pf",
-    "min": 15,
-    "max": 25,
     "refs": [
      "C7",
      "C8"
-    ]
+    ],
+    "param": "capacitance_pf",
+    "min": 15,
+    "max": 25
    },
    "evidence": "我方标注 2026-12-16：依据器件型号与网络连接登记，非官方结论"
   }
@@ -5699,13 +5715,13 @@
    "check": {
     "type": "param_range",
     "ref": "R1",
-    "param": "resistance_ohm",
-    "min": 4750,
-    "max": 5250,
     "refs": [
      "R1",
      "R2"
-    ]
+    ],
+    "param": "resistance_ohm",
+    "min": 4750,
+    "max": 5250
    },
    "evidence": "我方标注 2026-12-16：依据器件型号与网络连接登记，非官方结论"
   },
@@ -5727,13 +5743,13 @@
    "check": {
     "type": "param_range",
     "ref": "R3",
-    "param": "resistance_ohm",
-    "min": 1700,
-    "max": 10000,
     "refs": [
      "R3",
      "R4"
-    ]
+    ],
+    "param": "resistance_ohm",
+    "min": 1700,
+    "max": 10000
    },
    "evidence": "我方标注 2026-12-16：依据器件型号与网络连接登记，非官方结论"
   },
@@ -5755,13 +5771,13 @@
    "check": {
     "type": "param_range",
     "ref": "R5",
-    "param": "resistance_ohm",
-    "min": 1700,
-    "max": 10000,
     "refs": [
      "R5",
      "R6"
-    ]
+    ],
+    "param": "resistance_ohm",
+    "min": 1700,
+    "max": 10000
    },
    "evidence": "我方标注 2026-12-16：依据器件型号与网络连接登记，非官方结论"
   },
@@ -5783,13 +5799,13 @@
    "check": {
     "type": "param_range",
     "ref": "C7",
-    "param": "capacitance_pf",
-    "min": 15,
-    "max": 25,
     "refs": [
      "C7",
      "C8"
-    ]
+    ],
+    "param": "capacitance_pf",
+    "min": 15,
+    "max": 25
    },
    "evidence": "我方标注 2026-12-16：依据器件型号与网络连接登记，非官方结论"
   },
@@ -5945,13 +5961,13 @@
    "check": {
     "type": "param_range",
     "ref": "R8",
-    "param": "resistance_ohm",
-    "min": 9000,
-    "max": 11000,
     "refs": [
      "R8",
      "R9"
-    ]
+    ],
+    "param": "resistance_ohm",
+    "min": 9000,
+    "max": 11000
    },
    "evidence": "我方标注 2026-12-16：依据器件型号与网络连接登记，非官方结论"
   },

@@ -226,6 +226,10 @@ def main() -> int:
         (out / "change.json").write_text(
             json.dumps(order, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"已写入 {out}")
+    # case7（C10 触锁）与前两例共用同一份设计，变更单手写在案例目录里
+    case7 = ROOT / "tests" / "cases" / "case7_real_rev3_chain_lock" / "design.json"
+    case7.write_text(json.dumps(design, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"已写入 {case7}")
     return 0
 
 

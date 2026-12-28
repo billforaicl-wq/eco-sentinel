@@ -14,6 +14,7 @@ python3 -m unittest tests.test_opus56
 python3 -m unittest tests.test_demo_live
 python3 -m unittest tests.test_arch_final_p0
 python3 -m unittest tests.test_ledger_scoring
+python3 -m unittest tests.test_arch_round3
 python3 tests/test_schema_gate.py
 python3 tests/test_report.py
 echo "== 3/4 扰动召回基准（召回门 ≥85%）+ 人工标注黄金集 =="

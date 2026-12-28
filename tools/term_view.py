@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""把一次真实判定打印成人能一眼看懂的终端画面。
+
+只读 run_case 的返回值与设计里的验证项名称，不参与任何判定；画面上的每个
+数字都来自当次回执，换一句话、换一次模型输出，画面跟着变。
+"""
+from __future__ import annotations
+
+import re
+
+RED, GREEN, GOLD, DIM, BOLD, END = "\033[31m", "\033[32m", "\033[33m", "\033[2m", "\033[1m", "\033[0m"
+
+
+def _short(name: str) -> str:
+    """「I2C1 总线上拉（R3/R4→U2 左半屏）」→「I2C1 总线上拉」。"""
+    return re.split(r"[（(]", name, maxsplit=1)[0].strip()
+
+
+def lines(result: dict, design, color: bool = True) -> list:
+    c = (lambda code, text: f"{code}{text}{END}") if color else (lambda code, text: text)
+    r, names = result["receipt"], {v.id: _short(v.name) for v in design.verifications}
+    show = lambda ids: " · ".join(names.get(i, i) for i in ids)
+    out = [f"{c(DIM, '你说')}      {c(BOLD, result['utterance'])}"]
+    intent = result.get("intent") or {}
+    if intent.get("intent_type") == "INSUFFICIENT_EVIDENCE":
+        out.append(f"{c(DIM, '模型听懂')}  信息不足，缺：{'、'.join(intent.get('missing_info', []))}")
+    else:
+        got = " ｜ ".join(f"{t.get('refdes')} {t.get('from_val')} → {t.get('to_val')}"
+                         for t in intent.get("targets") or [] if isinstance(t, dict))
+        src = result["mode"] + "".join(f" · {x}" for x in (
+            result.get("model_version"), f"{result['elapsed_s']:.1f}s" if result.get("elapsed_s") else None) if x)
+        out.append(f"{c(DIM, '模型听懂')}  {got or '没有可执行的意图'}   {c(DIM, src)}")
+    blocked = (r.get("signoff_sheet") or {}).get("blocked_by") or []
+    invalid = [b["detail"] for b in blocked if b["constraint_id"] == "VALIDATION"]
+    locks = [b for b in blocked if b["constraint_id"] != "VALIDATION"]
+    if invalid:
+        out.append(f"{c(DIM, '本地核对')}  {c(RED, '✗')} {invalid[0]}")
+        out += [f"          {c(RED, '✗')} {x}" for x in invalid[1:3]]
+    else:
+        ok = c(GREEN, "✓")
+        out.append(f"{c(DIM, '本地核对')}  位号在板上 {ok}  原值=现值 {ok}  新值出自原话 {ok}  没有漏项 {ok}")
+    for b in locks:
+        out.append(f"{c(DIM, '触到的锁')}  {c(RED, b['constraint_id'])}  {_short(b['description'])}")
+    total = len(design.verifications)
+    if r["impacted"] or r["retained"]:
+        redo, done = c(RED, f"要重签 {len(r['pending_signoff'])}"), c(GREEN, f"已复验 {len(r['reverified'])}")
+        out.append(f"{c(DIM, '旧结论')}    共 {total} 条：{redo} ｜ {done} ｜ 沿用 {len(r['retained'])}"
+                   + (f" ｜ 未判定 {len(r['model_outside'])}" if r["model_outside"] else ""))
+        if r["pending_signoff"]:
+            out.append(f"  {c(RED, '要重签')}  {show(r['pending_signoff'])}")
+        for i in r["reverified"]:
+            out.append(f"  {c(GREEN, '已复验')}  {names.get(i, i)}   {c(DIM, r['reverify_details'].get(i, ''))}")
+        if r["retained"]:
+            out.append(f"  沿用    {show(r['retained'])}")
+        if r["model_outside"]:
+            out.append(f"  {c(DIM, '未判定')}  {c(DIM, show(r['model_outside']))}")
+    ready = r["status"] == "READY"
+    out.append(f"{c(DIM, '回执')}      {c(GREEN if ready else RED, 'READY' if ready else 'BLOCKED')}  "
+               f"{r['equation']}   哈希 {r['hash'][:12]}   投板闸门 {c(GOLD, r['fab_gate'])}")
+    if result.get("replacements"):
+        out.append(f"{c(DIM, '换料清单')}  " + "   ".join(f"{k} → {v}" for k, v in result["replacements"].items()))
+    else:
+        out.append(f"{c(DIM, '换料清单')}  没有。{'工程没有被改动' if not r['applied'] else ''}")
+    return out
