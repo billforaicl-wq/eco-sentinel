@@ -1,0 +1,45 @@
+{
+  "eda_applied": true,
+  "fab_gate": "HOLD",
+  "note": "落板对账通过不等于可以投板，投板闸门恒 HOLD",
+  "source_receipt_hash": "948b47af4dceb72d2b66f5cf9a05b5d42e9ad666127033cc8e06448de7c436e0",
+  "confirmation": "确认 R3 R4 948b47",
+  "replacements": {
+    "R3": "0402WGF2201TCE",
+    "R4": "0402WGF2201TCE"
+  },
+  "reconcile": {
+    "ok": true,
+    "changed": [
+      "R3",
+      "R4"
+    ],
+    "problems": [],
+    "count": [
+      295,
+      295
+    ],
+    "nets": [
+      74,
+      74
+    ],
+    "drc": [
+      1,
+      0
+    ],
+    "netlist": "网表文本有差异（换料会改料号字段，须人工看）"
+  },
+  "steps_ok": [
+    "baseline_export",
+    "backup_pcb_only",
+    "replace_parts",
+    "sch_add_pcb_only",
+    "import_changes",
+    "modify_restore_pose",
+    "save",
+    "reopen_verify_export"
+  ],
+  "project_tree_sha256_before": "fa8f3352d181bbf204d641bc79e826e6dc889fad212485223f8f45371e1e9d4d",
+  "project_tree_sha256_after": "33e2fa85fad88b1789ae81d1cfbb50b94f983e356ef75148988a4942a3f6670a",
+  "hash": "6ac38e8b46865fb91317eb9d2db3370f9f582e22d5f4a7ac2304268d8aaa8edb"
+}

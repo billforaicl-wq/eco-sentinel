@@ -1,0 +1,285 @@
+ACCEPT_START 2026-12-28 06:24:17 EST
+REPO_SRC=/Users/bill/lceda-accept-20261228/unzip/eco-sentinel/reproduce.sh
+=== push 44 ===
+876854a fix 执行器自开工程时 PCB/原理图列表未就绪：解包 {ok,value} 并重试等待（12-28 真机验收 baseline_export 实测报错）
+44
+To https://github.com/billforaicl-wq/eco-sentinel.git
+   3adcccf..876854a  main -> main
+PUSH_EXIT:0
+876854a34f08dc964506525fdbee9f6aae208a7d	refs/heads/main
+completed	success	fix 执行器自开工程时 PCB/原理图列表未就绪：解包 {ok,value} 并重试等待（12-28 真机验收 baseline_exp…	reproduce	main	push	52284858628	21s	2026-12-28T11:24:23Z
+completed	success	fix 执行器改走B0/B1已验证写法(sch_PrimitiveComponent.getAll+系统库libraryUuid+repl…	reproduce	main	push	51955876946	1m23s	2026-12-26T13:41:17Z
+completed	success	feat P1: 台账判分全对(类别/位号/属性/新值/回执)+429/503退避留痕+C8双变更; README验收表瘦身一句话一证据;…	reproduce	main	push	51641071805	1m30s	2026-12-24T18:10:14Z
+CI_CHECK_DONE
+=== C10 case7 ===
+C10_EXIT:0
+C10 BLOCKED_PENDING_SIGNOFF eq 10 0 10 0 fab HOLD applied False
+C10_PASS True
+=== REPLAY emit D1 ===
+EMIT_EXIT:0
+你说      R3和R4的上拉太弱了，I2C上升沿慢，把R3 R4从4.7kΩ换成2.2kΩ
+模型听懂  R3 4.7kΩ → 2.2kΩ ｜ R4 4.7kΩ → 2.2kΩ   REPLAY
+本地核对  位号在板上 ✓  原值=现值 ✓  新值出自原话 ✓  没有漏项 ✓
+旧结论    共 13 条：要重签 0 ｜ 已复验 5 ｜ 沿用 0 ｜ 未判定 8
+  已复验  I2C1 总线上拉   R3.resistance_ohm=2200.0，R4.resistance_ohm=2200.0，要求 [1700.0, 10000.0]
+  已复验  IMU SPI 接口   U5 引脚兼容标记: True
+  已复验  左半屏 LED 矩阵驱动   U2.supply_v=5.0，要求 [4.5, 5.5]
+  已复验  主控接口   U1 引脚兼容标记: True
+  已复验  5V 轨供电   U2.supply_v=5.0，要求 [4.5, 5.5]
+  未判定  启动配置下拉 10kΩ · 3V3 去耦电容 C10 容值 · I2C2 总线上拉 · 按键接口 · 右半屏 LED 矩阵驱动 · 12MHz 晶振负载电容 · 3V3 电源轨稳压 · USB-C CC 下拉 5.1kΩ
+回执      READY  5 = 5 + 0 + 0   哈希 948b47af4dce   投板闸门 HOLD
+换料清单  R3 → 0402WGF2201TCE   R4 → 0402WGF2201TCE
+
+已写出 /Users/bill/lceda-accept-20261228/emit/receipt.json 与 /Users/bill/lceda-accept-20261228/emit/change.json
+留档: /Users/bill/lceda-accept-20261228/repo/docs/demo-runs/2026-12-28-replay.json
+total 16
+-rw-r--r--@ 1 bill  staff  1124 Dec 28 06:24 change.json
+-rw-r--r--@ 1 bill  staff  2761 Dec 28 06:24 receipt.json
+CONFIRM_PHRASE=确认 R3 R4 948b47
+===== ACCEPT RUN 1 =====
+panel
+pcb
+prompt-badge-4layer.eprj3
+sch
+CLEAN_HASH eba66527fe7da35f4ed1c98c41ff2b30c3366ef10e3890b9925cd1e041615cb3  /Users/bill/lceda-accept-20261228/run1/prompt-badge-4layer.eprj3
+OPEN={"ok":true,"value":{"sessionId":"53e282c0-e6b3-4180-b6a0-813a8699d93a","renderId":15,"path":"/Users/bill/lceda-accept-20261228/run1/prompt-badge-4layer.eprj3","headless":false},"logs":[],"durationMs":500}
+SID=53e282c0-e6b3-4180-b6a0-813a8699d93a
+BASELINE_EXIT:0
+BASE count 295 nets 74 drc {'state': 'failed', 'total': 1} R3 {'mpn': '0402WGF4701TCE', 'name': '={Value}', 'x': 1930, 'y': -1080, 'layer': 1, 'rot': -90} U6 True
+{"ok":true,"value":{"sessionId":"53e282c0-e6b3-4180-b6a0-813a8699d93a","status":"closed","headless":false},"logs":[],"durationMs":34}
+
+--- eda_executor run1 REPLAY ---
+原话  R3和R4的上拉太弱了，I2C上升沿慢，把R3 R4从4.7kΩ换成2.2kΩ
+将要改动
+  R3  0402WGF4701TCE → 0402WGF2201TCE
+  R4  0402WGF4701TCE → 0402WGF2201TCE
+  其余 293 个器件不动
+同意请输入：确认 R3 R4 948b47
+[1/8] 导出落板前的器件表、网络、DRC  完成 7.1s
+[2/8] 备份 U6 位姿  完成 0.6s
+[3/8] 原理图换料  完成 4.9s
+[4/8] 原理图补 U6  完成 2.9s
+[5/8] 变更导入 PCB  完成 4.3s
+[6/8] U6 位姿复位  完成 1.7s
+[7/8] 保存工程  完成 3.3s
+  工程已关闭，重新打开
+[8/8] 重开后再导出一遍  完成 7.1s
+对账（落板前 → 重开后）
+  器件  295 → 295
+  网络  74 → 74
+  改动  R3 R4
+  DRC   1 → 0（嘉立创EDA 自带检查）
+落板回执  通过  哈希 9875c79c6410  投板闸门 HOLD
+EXECUTOR_EXIT:0
+total 3504
+-rw-r--r--@ 1 bill  staff    1123 Dec 28 06:25 apply_receipt.json
+-rw-r--r--@ 1 bill  staff    2358 Dec 28 06:25 backup_pcb_only.js
+-rw-r--r--@ 1 bill  staff     171 Dec 28 06:25 backup_pcb_only.log
+-rw-r--r--@ 1 bill  staff     163 Dec 28 06:25 backup.json
+-rw-r--r--@ 1 bill  staff    2489 Dec 28 06:25 baseline_export.js
+-rw-r--r--@ 1 bill  staff  856043 Dec 28 06:25 baseline_export.log
+-rw-r--r--@ 1 bill  staff     134 Dec 28 06:25 close.log
+-rw-r--r--@ 1 bill  staff    2032 Dec 28 06:25 import_changes.js
+-rw-r--r--@ 1 bill  staff      53 Dec 28 06:25 import_changes.log
+-rw-r--r--@ 1 bill  staff    3077 Dec 28 06:25 modify_restore_pose.js
+-rw-r--r--@ 1 bill  staff     101 Dec 28 06:25 modify_restore_pose.log
+-rw-r--r--@ 1 bill  staff     205 Dec 28 06:25 open.log
+-rw-r--r--@ 1 bill  staff     696 Dec 28 06:25 plan.json
+-rw-r--r--@ 1 bill  staff    2489 Dec 28 06:25 reopen_verify_export.js
+-rw-r--r--@ 1 bill  staff  855667 Dec 28 06:25 reopen_verify_export.log
+-rw-r--r--@ 1 bill  staff     205 Dec 28 06:25 reopen.log
+-rw-r--r--@ 1 bill  staff    2582 Dec 28 06:25 replace_parts.js
+-rw-r--r--@ 1 bill  staff     206 Dec 28 06:25 replace_parts.log
+-rw-r--r--@ 1 bill  staff    2020 Dec 28 06:25 save.js
+-rw-r--r--@ 1 bill  staff      80 Dec 28 06:25 save.log
+-rw-r--r--@ 1 bill  staff    2896 Dec 28 06:25 sch_add_pcb_only.js
+-rw-r--r--@ 1 bill  staff     128 Dec 28 06:25 sch_add_pcb_only.log
+{
+  "eda_applied": true,
+  "fab_gate": "HOLD",
+  "note": "落板对账通过不等于可以投板，投板闸门恒 HOLD",
+  "source_receipt_hash": "948b47af4dceb72d2b66f5cf9a05b5d42e9ad666127033cc8e06448de7c436e0",
+  "confirmation": "确认 R3 R4 948b47",
+  "replacements": {
+    "R3": "0402WGF2201TCE",
+    "R4": "0402WGF2201TCE"
+  },
+  "reconcile": {
+    "ok": true,
+    "changed": [
+      "R3",
+      "R4"
+    ],
+    "problems": [],
+    "count": [
+      295,
+      295
+    ],
+    "nets": [
+      74,
+      74
+    ],
+    "drc": [
+      1,
+      0
+    ],
+    "netlist": "网表文本有差异（换料会改料号字段，须人工看）"
+  },
+  "steps_ok": [
+    "baseline_export",
+    "backup_pcb_only",
+    "replace_parts",
+    "sch_add_pcb_only",
+    "import_changes",
+    "modify_restore_pose",
+    "save",
+    "reopen_verify_export"
+  ],
+  "project_tree_sha256_before": "fa8f3352d181bbf204d641bc79e826e6dc889fad212485223f8f45371e1e9d4d",
+  "project_tree_sha256_after": "37927dad1688bb006a99d36576d324f94dabdfe66b60ff8bceea84a48e1ccd8f",
+  "hash": "9875c79c64109afc2bd58889fceaab4bfb0ae60f1e644adc8d6d10aa85974143"
+}
+{"ok":true,"value":{"sessionId":"53e282c0-e6b3-4180-b6a0-813a8699d93a","status":"closed","headless":false},"logs":[],"durationMs":0}
+
+OPEN={"ok":true,"value":{"sessionId":"28491788-e203-44a7-84bb-e25398076caf","renderId":18,"path":"/Users/bill/lceda-accept-20261228/run1/prompt-badge-4layer.eprj3","headless":false},"logs":[],"durationMs":379}
+SID=28491788-e203-44a7-84bb-e25398076caf
+AFTER_EXIT:1
+{"ok":true,"value":{"sessionId":"28491788-e203-44a7-84bb-e25398076caf","status":"closed","headless":false},"logs":[],"durationMs":15}
+
+RUN1_PASS False reconcile_error Extra data: line 2 column 1 (char 136)
+===== ACCEPT RUN 2 =====
+panel
+pcb
+prompt-badge-4layer.eprj3
+sch
+CLEAN_HASH eba66527fe7da35f4ed1c98c41ff2b30c3366ef10e3890b9925cd1e041615cb3  /Users/bill/lceda-accept-20261228/run2/prompt-badge-4layer.eprj3
+OPEN={"ok":true,"value":{"sessionId":"8c2a52b1-4422-4f7c-9b93-13ccaef86b7d","renderId":19,"path":"/Users/bill/lceda-accept-20261228/run2/prompt-badge-4layer.eprj3","headless":false},"logs":[],"durationMs":597}
+SID=8c2a52b1-4422-4f7c-9b93-13ccaef86b7d
+BASELINE_EXIT:1
+{"ok":false,"error":{"code":"EXECUTION_ERROR","message":"documentUuidOrTabId 必须为非空字符串（文档 UUID 或标签页 ID）","cause":{"name":"SYS_ApiError","code":"INVALID_PARAM","extraKeys":["details"]}}}
+EXECUTION_ERROR: documentUuidOrTabId 必须为非空字符串（文档 UUID 或标签页 ID）
+{"ok":true,"value":{"sessionId":"8c2a52b1-4422-4f7c-9b93-13ccaef86b7d","status":"closed","headless":false},"logs":[],"durationMs":17}
+
+--- eda_executor run2 REPLAY ---
+原话  R3和R4的上拉太弱了，I2C上升沿慢，把R3 R4从4.7kΩ换成2.2kΩ
+将要改动
+  R3  0402WGF4701TCE → 0402WGF2201TCE
+  R4  0402WGF4701TCE → 0402WGF2201TCE
+  其余 293 个器件不动
+同意请输入：确认 R3 R4 948b47
+[1/8] 导出落板前的器件表、网络、DRC  完成 7.2s
+[2/8] 备份 U6 位姿  完成 0.6s
+[3/8] 原理图换料  完成 4.5s
+[4/8] 原理图补 U6  完成 2.9s
+[5/8] 变更导入 PCB  完成 4.2s
+[6/8] U6 位姿复位  完成 1.7s
+[7/8] 保存工程  完成 3.3s
+  工程已关闭，重新打开
+[8/8] 重开后再导出一遍  完成 7.0s
+对账（落板前 → 重开后）
+  器件  295 → 295
+  网络  74 → 74
+  改动  R3 R4
+  DRC   1 → 0（嘉立创EDA 自带检查）
+落板回执  通过  哈希 6ac38e8b4686  投板闸门 HOLD
+EXECUTOR_EXIT:0
+total 3504
+-rw-r--r--@ 1 bill  staff    1123 Dec 28 06:27 apply_receipt.json
+-rw-r--r--@ 1 bill  staff    2358 Dec 28 06:27 backup_pcb_only.js
+-rw-r--r--@ 1 bill  staff     171 Dec 28 06:27 backup_pcb_only.log
+-rw-r--r--@ 1 bill  staff     163 Dec 28 06:27 backup.json
+-rw-r--r--@ 1 bill  staff    2489 Dec 28 06:27 baseline_export.js
+-rw-r--r--@ 1 bill  staff  856043 Dec 28 06:27 baseline_export.log
+-rw-r--r--@ 1 bill  staff     134 Dec 28 06:27 close.log
+-rw-r--r--@ 1 bill  staff    2032 Dec 28 06:27 import_changes.js
+-rw-r--r--@ 1 bill  staff      53 Dec 28 06:27 import_changes.log
+-rw-r--r--@ 1 bill  staff    3077 Dec 28 06:27 modify_restore_pose.js
+-rw-r--r--@ 1 bill  staff     101 Dec 28 06:27 modify_restore_pose.log
+-rw-r--r--@ 1 bill  staff     205 Dec 28 06:26 open.log
+-rw-r--r--@ 1 bill  staff     696 Dec 28 06:26 plan.json
+-rw-r--r--@ 1 bill  staff    2489 Dec 28 06:27 reopen_verify_export.js
+-rw-r--r--@ 1 bill  staff  855667 Dec 28 06:27 reopen_verify_export.log
+-rw-r--r--@ 1 bill  staff     205 Dec 28 06:27 reopen.log
+-rw-r--r--@ 1 bill  staff    2582 Dec 28 06:27 replace_parts.js
+-rw-r--r--@ 1 bill  staff     206 Dec 28 06:27 replace_parts.log
+-rw-r--r--@ 1 bill  staff    2020 Dec 28 06:27 save.js
+-rw-r--r--@ 1 bill  staff      80 Dec 28 06:27 save.log
+-rw-r--r--@ 1 bill  staff    2896 Dec 28 06:27 sch_add_pcb_only.js
+-rw-r--r--@ 1 bill  staff     128 Dec 28 06:27 sch_add_pcb_only.log
+{
+  "eda_applied": true,
+  "fab_gate": "HOLD",
+  "note": "落板对账通过不等于可以投板，投板闸门恒 HOLD",
+  "source_receipt_hash": "948b47af4dceb72d2b66f5cf9a05b5d42e9ad666127033cc8e06448de7c436e0",
+  "confirmation": "确认 R3 R4 948b47",
+  "replacements": {
+    "R3": "0402WGF2201TCE",
+    "R4": "0402WGF2201TCE"
+  },
+  "reconcile": {
+    "ok": true,
+    "changed": [
+      "R3",
+      "R4"
+    ],
+    "problems": [],
+    "count": [
+      295,
+      295
+    ],
+    "nets": [
+      74,
+      74
+    ],
+    "drc": [
+      1,
+      0
+    ],
+    "netlist": "网表文本有差异（换料会改料号字段，须人工看）"
+  },
+  "steps_ok": [
+    "baseline_export",
+    "backup_pcb_only",
+    "replace_parts",
+    "sch_add_pcb_only",
+    "import_changes",
+    "modify_restore_pose",
+    "save",
+    "reopen_verify_export"
+  ],
+  "project_tree_sha256_before": "fa8f3352d181bbf204d641bc79e826e6dc889fad212485223f8f45371e1e9d4d",
+  "project_tree_sha256_after": "33e2fa85fad88b1789ae81d1cfbb50b94f983e356ef75148988a4942a3f6670a",
+  "hash": "6ac38e8b46865fb91317eb9d2db3370f9f582e22d5f4a7ac2304268d8aaa8edb"
+}
+{"ok":true,"value":{"sessionId":"8c2a52b1-4422-4f7c-9b93-13ccaef86b7d","status":"closed","headless":false},"logs":[],"durationMs":0}
+
+OPEN={"ok":true,"value":{"sessionId":"81100bf3-4253-4b40-a330-4030ebc85a91","renderId":22,"path":"/Users/bill/lceda-accept-20261228/run2/prompt-badge-4layer.eprj3","headless":false},"logs":[],"durationMs":395}
+SID=81100bf3-4253-4b40-a330-4030ebc85a91
+AFTER_EXIT:1
+{"ok":true,"value":{"sessionId":"81100bf3-4253-4b40-a330-4030ebc85a91","status":"closed","headless":false},"logs":[],"durationMs":11}
+
+RUN2_PASS False reconcile_error Extra data: line 2 column 1 (char 185)
+=== reproduce ===
+REPRODUCE_EXIT:0
+[PASS] G12 C10 去耦 100nF→10nF（未声明影响面） -> BLOCKED_PENDING_SIGNOFF 影响 10 项
+[PASS] G13 C6 稳压器输出电容 1000nF→100nF -> BLOCKED_PENDING_SIGNOFF 影响 10 项
+[PASS] G14 R8 BOOT0 下拉 10k→1k -> PENDING_SIGNOFF 影响 3 项
+[PASS] G15 R9 BOOT1 下拉 10k→100k -> PENDING_SIGNOFF 影响 3 项
+[PASS] G16 SW3 功能键换同型号 -> READY 影响 3 项
+[PASS] G17 U5 IMU 换同型号 -> READY 影响 2 项
+[PASS] G18 U2 左驱动换同型号 -> READY 影响 8 项
+[PASS] G19 U3 右驱动换同型号 -> READY 影响 8 项
+[PASS] G20 R7 NRST 上拉 10k→4.7k -> PENDING_SIGNOFF 影响 3 项
+[PASS] G21 C9 NRST 电容 100nF→10nF -> PENDING_SIGNOFF 影响 3 项
+[PASS] G22 Y1 晶振换同型号 -> READY 影响 9 项
+[PASS] G23 LED1 换同型号 -> PENDING_SIGNOFF 影响 3 项
+[PASS] G24 U1 主控换同型号 -> READY 影响 10 项
+[PASS] G25 C15 5V  bulk 电容 22uF→2.2uF -> PENDING_SIGNOFF 影响 6 项
+[PASS] G26 J2 调试排针换同型号 -> PENDING_SIGNOFF 影响 9 项
+
+黄金集：26 条人工标注 | 期望影响项 38 | 命中 38 | 影响项召回 100.0% | 失败 0 条
+== 4/4 生成可视化回执报告 ==
+报告已写入 report.html：7/7 张回执方程成立
+完成：用浏览器打开 report.html 即可逐项核对回执方程与复验读数。
+EVIDENCE_COPIED
+ACCEPT_DONE 2026-12-28 06:28:51 EST
