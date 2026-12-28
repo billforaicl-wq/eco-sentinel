@@ -32,6 +32,8 @@ cat <<EOF
 cd "$REPO"
 # ① 触锁：看着无害的一颗电容（真模型）
 python3 tools/demo_live.py --live --say "把C10从100nF降到10nF" --emit /tmp/eco/c10
+#    真 PCB 画布上逐个框出 10 条要重签的结论（只看不改；--clear 清掉）
+python3 tools/eda_spotlight.py --receipt /tmp/eco/c10/receipt.json --change /tmp/eco/c10/change.json --design tests/cases/case6_real_rev3_reverify/design.json --session <SID>
 # ② 合规：真模型 → READY → 写出交接文件
 python3 tools/demo_live.py --live --say "把R3 R4从4.7kΩ换成2.2kΩ" --emit /tmp/eco/r34
 # ③ 落板：人工输入确认语 → 换料 → 关掉重开 → 对账（底板已补过 U6 时加 --b1）

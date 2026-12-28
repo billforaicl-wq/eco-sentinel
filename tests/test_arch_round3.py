@@ -244,6 +244,25 @@ class SemanticGate(unittest.TestCase):
                 self.assertEqual(say(u, [T("R3", "2.2kΩ", u), T("R4", "2.2kΩ", u)])["status"], "READY")
 
 
+class Spotlight(unittest.TestCase):
+    """EDA 画布指示框：每个框都由回执推出，且只调用只读接口。"""
+
+    def test_boxes_come_from_receipt_and_read_only(self):
+        import eda_spotlight
+        case = ROOT / "tests/cases/case7_real_rev3_chain_lock"
+        r = run_case(case)
+        order = json.loads((case / "change.json").read_text(encoding="utf-8"))
+        board = eda_spotlight.storyboard(DESIGN, r, order)
+        self.assertEqual(sum(t.startswith("要重签") for t, _ in board), len(r["pending_signoff"]))
+        self.assertEqual(sum(t.startswith("沿用") for t, _ in board), len(r["retained"]))
+        where = eda_spotlight.anchors(DESIGN, r)
+        refs = [x for v in where.values() for x in v]
+        self.assertEqual(len(refs), len(set(refs)), "一颗器件被两种颜色框住")
+        js = eda_spotlight.HEADER + "".join(x for _, x in board)
+        for word in (".save(", ".modify(", ".create(", ".replace(", ".add(", ".delete(", "importChanges"):
+            self.assertNotIn(word, js)
+
+
 class DocsMatchCode(unittest.TestCase):
     def test_published_hashes_reproduce(self):
         doc = (ROOT / "docs/real-project-case.md").read_text(encoding="utf-8")
