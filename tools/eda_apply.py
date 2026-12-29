@@ -50,11 +50,32 @@ def validate_english_path(path: str) -> list[str]:
     return errs
 
 
+# 只在 PCB 里、原理图里没有的件：导入变更时会被 EDA 删掉，要先备份再补回来
+PCB_ONLY_PARTS = {"嘉立创二维码5x5"}
+
+
+def pcb_only_of(design) -> dict:
+    return {c.ref: c.part for c in design.components if c.part in PCB_ONLY_PARTS}
+
+
+def only_sheet(project) -> tuple:
+    """工程里唯一一页原理图的 (原理图名, 页名)。多页写入没在真机上验证过，直接停手。"""
+    pages = sorted((pathlib.Path(project).parent / "sch").glob("*/*.esch2"))
+    if len(pages) != 1:
+        raise ValueError(f"落板目前只支持一页原理图的工程，这个工程有 {len(pages)} 页；影响分析和回执不受影响")
+    return pages[0].parent.name, pages[0].stem
+
+
 @dataclass
 class ApplyPlan:
     project_copy: str                      # 副本 .eprj3 英文路径
     replacements: dict                     # {位号: 新料号} 如 {"R3": "0402WGF2201TCE"}
-    pcb_only_designators: list = field(default_factory=lambda: ["U6"])  # 原理图无、PCB 有
+    pcb_only: dict = field(default_factory=lambda: {"U6": "嘉立创二维码5x5"})  # {位号: 料号名}
+    sheet: tuple = ("Schematic1", "P1")    # (原理图名, 页名)，执行器按工程目录填
+
+    @property
+    def pcb_only_designators(self) -> list:
+        return sorted(self.pcb_only)
 
 
 def validate_plan(plan: ApplyPlan) -> list[str]:
@@ -76,7 +97,6 @@ def validate_plan(plan: ApplyPlan) -> list[str]:
 # ---------- 落板闸门：只接受 READY+哈希+part_replace 回执 ----------
 
 def plan_from_receipt(project_copy: str, receipt: dict, order: dict,
-                      pcb_only_designators: list | None = None,
                       expected_design_snapshot_hash: str | None = None,
                       project_file_hash: str | None = None, design=None) -> ApplyPlan:
     """换料清单只由回执驱动生成（Opus5.6 P0-3，写死 R3/R4 已删）。
@@ -114,8 +134,7 @@ def plan_from_receipt(project_copy: str, receipt: dict, order: dict,
         replacements[ch["ref"]] = ch.get("new_part", "")
     if not replacements:
         raise ValueError("回执无 part_replace 条目，无换料清单，拒绝落板")
-    plan = ApplyPlan(project_copy, replacements,
-                     pcb_only_designators or ["U6"])
+    plan = ApplyPlan(project_copy, replacements, *([] if design is None else [pcb_only_of(design)]))
     errs = validate_plan(plan)
     if errs:
         raise ValueError(f"落板计划校验失败: {errs}")
@@ -225,6 +244,7 @@ def build_js_steps(plan: ApplyPlan, project_id: str = "", backup: dict | None = 
     modify_restore_pose 只认这份备份，备份缺失即停手。"""
     pcb_only = json.dumps(plan.pcb_only_designators)
     repl = json.dumps(plan.replacements)
+    sch, page = (json.dumps(x, ensure_ascii=False) for x in plan.sheet)
     header = (
         f"const PROJECT_ID_INPUT = {json.dumps(project_id)};\n"
         f"const BACKUP = {json.dumps(backup or {}, ensure_ascii=False)};\n"
@@ -293,7 +313,7 @@ for (const [des, part] of Object.entries(repl)) {{
   const c = src.find(x => x.designator === des);
   if (!c) throw new Error(des + ' NOT_FOUND');
   out[des] = __must(await eda.sch_SourcePrimitiveComponent.replace({{
-    projectId, schematicName: 'Schematic1', pageName: 'P1',
+    projectId, schematicName: {sch}, pageName: {page},
     primitiveId: c.primitiveId, libraryUuid: sysLib, name: part}}), des + ' replace');
 }}
 await __sleep(2000);
@@ -305,7 +325,7 @@ return out;
 // 料号名优先备份 part，U6 二维码备份 name 为空时用已知料号名。
 await __openSch();
 const want = {pcb_only};
-const KNOWN_PART_NAME = {{'U6': '嘉立创二维码5x5'}};
+const KNOWN_PART_NAME = {json.dumps(plan.pcb_only, ensure_ascii=False)};
 const src = await eda.sch_PrimitiveComponent.getAll();
 const sysLib = await eda.lib_LibrariesList.getSystemLibraryUuid();
 const out = {{}};
@@ -317,7 +337,7 @@ for (const des of want) {{
     ? b.part : KNOWN_PART_NAME[des];
   if (!part) throw new Error(des + ' PART_NAME_UNKNOWN，停手不猜');
   out[des] = __must(await eda.sch_SourcePrimitiveComponent.add({{
-    projectId, schematicName: 'Schematic1', pageName: 'P1',
+    projectId, schematicName: {sch}, pageName: {page},
     libraryUuid: sysLib, name: part, x: 2000, y: 2000, designator: des}}), des + ' add');
 }}
 await __sleep(2000);
@@ -372,9 +392,12 @@ return {savePcb, saveSch};
         # 关会话重开后执行，与基线同一段导出，交 eda_gate.reconcile_exports 对账
         {"step": "reopen_verify_export", "js": export_js},
     ]
+    skip = set()
     if schematic_has_pcb_only:  # B1：U6已在原理图，不再add、位姿不动（B1实跑无此两步）
-        steps = [x for x in steps if x["step"] not in
-                 ("sch_add_pcb_only", "modify_restore_pose")]
+        skip = {"sch_add_pcb_only", "modify_restore_pose"}
+    if not plan.pcb_only:  # 板上没有二维码这类件，备份和补回都不用做
+        skip = {"backup_pcb_only", "sch_add_pcb_only", "modify_restore_pose"}
+    steps = [x for x in steps if x["step"] not in skip]
     for x in steps:
         x["js"] = header + x["js"]
     return steps

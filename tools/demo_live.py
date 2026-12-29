@@ -22,6 +22,7 @@
 
 任意一句话（不限于上面三条）：
   python3 tools/demo_live.py --live --say "把C10从100nF降到10nF" --emit out/c10
+  自己的板子加 --design boards/mine/design.json（tools/import_board.py 生成）
   --emit 写出 receipt.json / change.json，交给 tools/eda_executor.py 落板
 
 用法：
@@ -269,15 +270,18 @@ def main() -> int:
     mode.add_argument("--replay", metavar="FILE", help="重放留档模型输出（标注 REPLAY）")
     ap.add_argument("--only", choices=[c["id"] for c in DEMO_CASES])
     ap.add_argument("--say", metavar="一句话", help="任意口语变更（只能配 --live）")
+    ap.add_argument("--design", metavar="FILE", help="自己的板子（tools/import_board.py 生成），配 --say 用")
     ap.add_argument("--emit", metavar="DIR", help="写出 receipt.json / change.json 给落板执行器")
     ap.add_argument("--out", help="留档 JSON 路径")
     args = ap.parse_args()
     if args.say and not args.live:
         ap.error("--say 只能配 --live：重放档里没有这句话的模型输出，不拿别的输出顶替")
+    if args.design and not args.say:
+        ap.error("--design 要配 --say：三条演示口语只对得上官方 rev3 板")
     if args.emit and not (args.say or args.only):
         ap.error("--emit 一次只交接一张回执，请配 --say 或 --only")
 
-    design = load_design(ROOT / "tests" / "cases" / DESIGN_CASE / "design.json")
+    design = load_design(args.design or ROOT / "tests" / "cases" / DESIGN_CASE / "design.json")
     cases = [c for c in DEMO_CASES if not args.only or c["id"] == args.only]
     if args.say:
         cases = [{"id": "SAY", "utterance": args.say, "expect": ""}]
@@ -323,7 +327,7 @@ def main() -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(
         {"mode": "LIVE" if args.live else "REPLAY", "model": MODEL,
-         "design_case": DESIGN_CASE, "cases": results},
+         "design_case": design.name if args.design else DESIGN_CASE, "cases": results},
         ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"留档: {out}")
     return 0 if all(r["status"].startswith(r["expect"]) for r in results) else 1

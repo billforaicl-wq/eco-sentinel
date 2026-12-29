@@ -136,6 +136,7 @@ class Executor(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, self.tmp)
         board = self.tmp / "board"; (board / "pcb").mkdir(parents=True)
         (board / "b.eprj3").write_text("{}"); (board / "pcb/PCB1.epcb2").write_text("x")
+        (board / "sch/Schematic1").mkdir(parents=True); (board / "sch/Schematic1/P1.esch2").write_text("x")
         self.write(r34())
         self.cli = self.tmp / ("cli.cmd" if os.name == "nt" else "cli")
         self.cli.write_text(f'@"{sys.executable}" "{ROOT / "tests/fake_lceda.py"}" %*\n' if os.name == "nt" else

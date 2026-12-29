@@ -88,6 +88,13 @@ def _rewired(before: dict, after: dict) -> list:
             for p in sorted(set(before) | set(after)) if (before.get(p) or "") != (after.get(p) or "")]
 
 
+def part_of(export: dict) -> dict:
+    """{位号: 料号}。没有厂家料号的件（二维码、安装孔、测试点）用器件名，与 import_board 同一口径。"""
+    props = {c["props"].get("Designator"): c["props"] for c in _netlist(export)}
+    return {r: c.get("mpn") or props.get(r, {}).get("Manufacturer Part") or props.get(r, {}).get("DeviceName")
+            for r, c in (export.get("comps") or {}).items()}
+
+
 def live_binding_diff(design, export: dict, pcb_only=("U6",), need_pins: bool = True) -> list:
     """EDA 现场导出 与 设计快照 逐件逐脚对账，返回差异（空=同一块板、未被改过）。
 
@@ -98,10 +105,11 @@ def live_binding_diff(design, export: dict, pcb_only=("U6",), need_pins: bool = 
     want = {c.ref: c.part for c in design.components}
     diffs = [f"{r} 快照有、现场没有" for r in sorted(set(want) - set(comps))]
     diffs += [f"{r} 现场有、快照没有" for r in sorted(set(comps) - set(want))]
+    parts = part_of(export)
     for ref in sorted(set(want) & set(comps)):
-        got = comps[ref].get("mpn")
+        got = parts[ref]
         if got is None and ref in pcb_only:
-            continue  # 二维码这类 PCB-only 件没有料号，只核在不在位
+            continue  # 旧导出没带网表，二维码件没有料号可核，只核在不在位
         if got != want[ref]:
             diffs.append(f"{ref} 料号 快照={want[ref]} 现场={got}")
     if sorted(export.get("nets") or []) != sorted(n.name for n in design.nets):

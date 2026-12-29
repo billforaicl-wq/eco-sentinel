@@ -39,9 +39,9 @@ import eda_gate
 from eco_sentinel.io import load_design
 from eco_sentinel.receipt import _canonical_hash
 
-LABELS = {"baseline_export": "导出落板前的器件表、网络、DRC", "backup_pcb_only": "备份 U6 位姿",
-          "replace_parts": "原理图换料", "sch_add_pcb_only": "原理图补 U6",
-          "import_changes": "变更导入 PCB", "modify_restore_pose": "U6 位姿复位",
+LABELS = {"baseline_export": "导出落板前的器件表、网络、DRC", "backup_pcb_only": "备份二维码件的位置",
+          "replace_parts": "原理图换料", "sch_add_pcb_only": "原理图补上二维码件",
+          "import_changes": "变更导入 PCB", "modify_restore_pose": "二维码件放回原位",
           "save": "保存工程", "reopen_verify_export": "重开后再导出一遍"}
 
 
@@ -154,12 +154,12 @@ def main() -> int:
     try:
         if not proj.exists():
             raise ValueError(f"工程副本不存在: {proj}")
-        tree_before = eda_gate.project_tree_hash(proj)
+        tree_before, sheet = eda_gate.project_tree_hash(proj), eda_apply.only_sheet(proj)
         if a.prep_base:
             errs = eda_apply.validate_english_path(str(proj))
             if errs:
                 raise ValueError("；".join(errs))
-            plan = eda_apply.ApplyPlan(str(proj), {})
+            plan = eda_apply.ApplyPlan(str(proj), {}, eda_apply.pcb_only_of(design))
         else:
             receipt = json.loads(pathlib.Path(a.receipt).read_text(encoding="utf-8"))
             order = json.loads(pathlib.Path(a.change).read_text(encoding="utf-8"))
@@ -176,6 +176,7 @@ def main() -> int:
     except ValueError as e:
         print("落板闸门拒绝:", e)
         return 1
+    plan.sheet = sheet
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
 
     def build(backup=None):

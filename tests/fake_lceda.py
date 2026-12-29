@@ -3,11 +3,13 @@
 
 板子初始数据取自 docs/evidence/b0b1 里 2026-12-22 Mac 真机导出的 295 件；那次没导
 网表，这里按设计快照拼一份（12-28 真机网表与快照逐脚一致，见 acceptance-20261228）。
+FAKE_BOARD 指向另一份导出时，桩里装的就是那块板。
 故障由环境变量 FAKE_FAULT 注入。真机行为以 Mac 实跑为准。
 """
 import copy, json, os, pathlib, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.stdout.reconfigure(encoding="utf-8")  # 真的 lceda-pro 输出 UTF-8，Windows 上也一样
 state, fault, a = pathlib.Path(os.environ["FAKE_STATE"]), os.environ.get("FAKE_FAULT", ""), sys.argv[1:]
 
 
@@ -18,6 +20,8 @@ def rewire(board, ref, pin, net):
 
 
 def fresh():
+    if os.environ.get("FAKE_BOARD"):
+        return json.loads(pathlib.Path(os.environ["FAKE_BOARD"]).read_text(encoding="utf-8"))["value"]
     d = json.loads((ROOT / "docs/evidence/b0b1/eda-b0-run1.json").read_text(encoding="utf-8"))
     b = next(s for s in d["value"]["steps"] if s["name"] == "baseline")["value"]
     parts = {ref: {"props": {"Designator": ref, "Manufacturer Part": c.get("mpn")}, "pinInfoMap": {}}
