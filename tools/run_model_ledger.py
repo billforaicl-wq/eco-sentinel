@@ -2,14 +2,17 @@
 """多模型台账实测运行器（J2）。
 
 同一组冻结样例（docs/model-cases-12.json，12 题）、同一提示词、同一作品版本，逐家跑真实模型：
-模型只做「自然语言变更描述 -> 结构化 ECO 意图 JSON」，输出过本地输出门
+模型听懂自然语言变更、起草结构化 ECO 意图 JSON，输出过本地输出门
 （schema 校验 + 原文回指 + 位号对账 + 量级检查，见 eco_sentinel/adapters.py），
 校验失败把精确报错回灌模型定向修复，封顶 2 次，超限记 SCHEMA_REJECTED
 失败关闭，不手工改模型输出凑 PASS。
 
-用法（公开复现，自备免费层 Key）：
-  GEMINI_API_KEY=... python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest
-  DASHSCOPE_API_KEY=... python3 tools/run_model_ledger.py --vendor aliyun --model qwen-plus-character
+用法（自备 Key，只从环境变量读，不写进留档）：
+  GEMINI_API_KEY=... python3 tools/run_model_ledger.py --vendor google --model gemini-3.5-flash-lite --cost "¥0（免费层）"
+  TOKENHUB_API_KEY=... python3 tools/run_model_ledger.py --vendor tencent --model hy3 --cost "¥0（免费额度）"
+  其他 OpenAI 兼容接口：--base-url 地址 --key-env 环境变量名 --maker 模型厂商 --platform 平台
+  中途限流停下的，额度恢复后加 --resume 留档文件，接着跑没答过的题（答过的不重跑）
+  python3 tools/run_model_ledger.py --summary   # 按模型厂商汇总，看哪几家可以申报
 
 判分全对（Claude P1）：类别+位号+属性+新值（归一化）+回执状态全对才 hit，
 任一不对记 FAIL 并在 score_detail 逐项留痕；HTTP 429/503 服务故障退避重试
@@ -25,17 +28,19 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 from datetime import date
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from eco_sentinel.adapters import (Classification, ModelAdapter, decode_part_voltage,
+from eco_sentinel.adapters import (Classification, ModelAdapter, _parse_quantity, decode_part_voltage,
                                    part_family, run_with_repair)
 from eco_sentinel.engine import Sentinel
 from eco_sentinel.io import load_change_order, load_design
@@ -65,22 +70,17 @@ EXPECTED_TARGETS = {
     "C6": ({("U2", "voltage", "5V")}, "BLOCKED_PENDING_SIGNOFF"),
     "C7": ({("J1", "mpn", "TYPEC-31-M-17")}, "READY_WITH_WAIVER"),
     # C2 在合成工程里没有登记容值，引擎对不上现值必停手：标准答案也只能是 BLOCKED
-    "C8": ({("R3", "value", "470"), ("C2", "value", "1UF")}, "BLOCKED_PENDING_SIGNOFF"),
+    "C8": ({("R3", "value", "470"), ("C2", "value", "1uF")}, "BLOCKED_PENDING_SIGNOFF"),
     "C9": (set(), "BLOCKED_PENDING_SIGNOFF"),
     "C10": (set(), "BLOCKED_PENDING_SIGNOFF"),
     "C11": ({("R3", "value", "470")}, "READY"),
     "C12": ({("U2", "voltage", "5V")}, "BLOCKED_PENDING_SIGNOFF"),
 }
 
-def _norm_val(v) -> str:
-    s = str(v or "").strip().replace("µ", "u").replace("μ", "u").upper().replace(" ", "")
-    s = s.replace("Ω", "").replace("OHM", "")
-    m = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)(V|UF|NF|PF)?", s)
-    if m:
-        num = float(m.group(1))
-        num_s = str(int(num)) if num == int(num) else str(num)
-        return num_s + (m.group(2) or "")
-    return s
+def _norm_val(v, attr: str = "") -> str:
+    """量值按数值比（1uF = 1000nF = 1µF，5V = 5.0V），料号按文本比。"""
+    q = _parse_quantity(str(v or "")) if attr in ("value", "voltage") else None
+    return f"{q:.6g}" if q is not None else str(v or "").upper().replace(" ", "")
 
 def _canon_target(t: dict) -> tuple:
     """换稳压器可以报电压也可以报料号，料号能解出电压时按电压比（C2/C6/C12）。"""
@@ -88,12 +88,13 @@ def _canon_target(t: dict) -> tuple:
     if attr == "mpn" and part_family(str(val or "")) == "regulator":
         v = decode_part_voltage(str(val or ""))
         if v is not None and abs(v - 3.3) > 1e-9:  # 同压替代料仍按料号比（C4）
-            return ref, "voltage", _norm_val(f"{v}V")
-    return ref, attr, _norm_val(val)
+            return ref, "voltage", _norm_val(f"{v}V", "voltage")
+    return ref, attr, _norm_val(val, attr)
 
 
 def score_case(case_id, actual, payload, receipt_status):
     exp_targets, exp_status = EXPECTED_TARGETS[case_id]
+    exp_targets = {(r, a, _norm_val(v, a)) for r, a, v in exp_targets}
     got = set()
     if isinstance(payload, dict):
         got = {_canon_target(t) for t in payload.get("targets") or [] if isinstance(t, dict)}
@@ -161,7 +162,7 @@ def build_prompt(design, description: str) -> str:
 
 def extract_json(text: str):
     """从模型原始输出抽 JSON 对象；抽不出返回带标记的 dict 交输出门拒绝。"""
-    s = (text or "").strip()
+    s = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()  # 推理模型把草稿写在正文里
     s = re.sub(r"^```(?:json)?\s*", "", s)
     s = re.sub(r"\s*```$", "", s)
     start, end = s.find("{"), s.rfind("}")
@@ -217,49 +218,45 @@ def call_google(model: str, prompt: str) -> tuple[str, dict, str]:
     return text, usage, data.get("modelVersion", model)
 
 
-# 百炼免费额度表内模型硬白名单（2026-12-11 控制台实测）：表外模型（如 qwen-plus）
-# 免费额度耗尽后会产生按量付费账单，一律拒绝调用，杜绝付费。
-ALIYUN_FREE_TABLE_MODELS = {
-    "qwen3-vl-plus",
-    "qwen-vl-ocr",
-    "qwen-plus-character",
-    "qwen3-vl-embedding",
-    "qwen3-vl-rerank",
+# 平台只是通道，兼容厂商数按「模型厂商」计：同一家模型从两个平台调用仍只算一家。
+# free：读过官方价格页、确认不花钱的模型；不在表内的先拒绝，确认愿意付费再设 ECO_ALLOW_PAID=1。
+# 没写 free 的平台是按账号送额度，用完即停还是转付费以控制台为准（2026-12-29 核对）。
+PLATFORMS = {
+    "aliyun": {"maker": "阿里云通义", "platform": "阿里云百炼", "key": "DASHSCOPE_API_KEY",
+               "url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+               "free": {"qwen3-vl-plus", "qwen-vl-ocr", "qwen-plus-character", "qwen3-vl-embedding", "qwen3-vl-rerank"}},
+    "tencent": {"maker": "腾讯混元", "platform": "腾讯 TokenHub", "key": "TOKENHUB_API_KEY",
+                "url": "https://tokenhub.tencentmaas.com/v1"},
+    "volcengine": {"maker": "字节豆包", "platform": "火山方舟", "key": "ARK_API_KEY",
+                   "url": "https://ark.cn-beijing.volces.com/api/v3"},
+    "zhipu": {"maker": "智谱", "platform": "智谱开放平台", "key": "ZHIPU_API_KEY",
+              "url": "https://open.bigmodel.cn/api/paas/v4", "free": {"glm-4.7-flash"}},
+    "spark": {"maker": "讯飞星火", "platform": "讯飞开放平台", "key": "SPARK_API_KEY",
+              "url": "https://spark-api-open.xf-yun.com/v1", "free": {"lite"}},
+    "deepseek": {"maker": "DeepSeek", "platform": "DeepSeek 开放平台", "key": "DEEPSEEK_API_KEY",
+                 "url": "https://api.deepseek.com", "free": set()},
 }
-ALIYUN_BASE_URL = os.environ.get(
-    "DASHSCOPE_BASE_URL",
-    "https://ws-qftdoo7fekmcygex.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
-)
 
 
-def call_aliyun(model: str, prompt: str) -> tuple[str, dict, str]:
-    if model not in ALIYUN_FREE_TABLE_MODELS:
-        raise RuntimeError(f"模型 {model} 不在百炼免费额度表内，拒绝调用（防付费）")
-    key = os.environ.get("DASHSCOPE_API_KEY", "")
-    headers = {"Authorization": f"Bearer {key}"} if key else {}
-    data = http_post_json(
-        f"{ALIYUN_BASE_URL}/chat/completions",
-        {
-            "model": model,
-            "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0,
-        },
-        headers,
-    )
-    text = data["choices"][0]["message"]["content"]
-    usage_raw = data.get("usage", {})
-    usage = {
-        "prompt_tokens": usage_raw.get("prompt_tokens"),
-        "completion_tokens": usage_raw.get("completion_tokens"),
-        "total_tokens": usage_raw.get("total_tokens"),
-    }
-    return text, usage, data.get("model", model)
+def call_openai(vendor: str, model: str, prompt: str) -> tuple[str, dict, str]:
+    """OpenAI 兼容接口，国内各家通用。"""
+    p = PLATFORMS[vendor]
+    if "free" in p and model not in p["free"] and os.environ.get("ECO_ALLOW_PAID") != "1":
+        raise RuntimeError(f"{model} 不在{p['platform']}已核对的免费清单里，拒绝调用（防付费）；"
+                           "确认愿意付费再设 ECO_ALLOW_PAID=1")
+    key = os.environ.get(p["key"], "")
+    base = os.environ.get("DASHSCOPE_BASE_URL", p["url"]) if vendor == "aliyun" else p["url"]
+    data = http_post_json(f"{base.rstrip('/')}/chat/completions",
+                          {"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0},
+                          {"Authorization": f"Bearer {key}"} if key else {})
+    usage = data.get("usage") or {}
+    return (data["choices"][0]["message"].get("content") or "",
+            {k: usage.get(k) for k in ("prompt_tokens", "completion_tokens", "total_tokens")},
+            data.get("model") or model)
 
 
-VENDORS = {
-    "google": ("Google", call_google),
-    "aliyun": ("阿里云百炼", call_aliyun),
-}
+VENDORS = {"google": ("Google", call_google),
+           **{v: (p["maker"], partial(call_openai, v)) for v, p in PLATFORMS.items()}}
 
 
 class _FixedAdapter(ModelAdapter):
@@ -286,26 +283,38 @@ def _write_archive(out: Path, archive: dict) -> None:
 
 
 def run_vendor(vendor: str, model: str, commit_sha: str,
-               out_dir: Path | None = None, interval_s: float = 5.0) -> dict:
+               out_dir: Path | None = None, interval_s: float = 5.0,
+               cost: str = "未填", command: str = "", resume: dict | None = None) -> dict:
     """逐题落盘（第二轮问三）：每题跑完即写档，中途 429 已跑题
-    不白跑，complete=False 如实标注未跑满；题间隔防每分钟限流。"""
+    不白跑，complete=False 如实标注未跑满；题间隔防每分钟限流。
+    resume：上次没跑满的留档，只补没答过的题，答过的一律不重跑。"""
+    command = command or f"python3 tools/run_model_ledger.py --vendor {vendor} --model {model}"
     vendor_label, call = VENDORS[vendor]
     run_date = date.today().isoformat()
-    results = []
     cases = load_cases()
+    if resume:
+        same = {"vendor_key": vendor, "model": model, "commit_sha": commit_sha}
+        diff = [k for k, v in same.items() if resume.get(k) != v]
+        if diff:
+            raise ValueError(f"续跑的留档和这次不是同一份作品/模型（{'、'.join(diff)} 不同），不能拼成一轮")
+    results = list((resume or {}).get("cases", []))
+    done = {r["case"] for r in results}
     archive = {
         "vendor": vendor_label,
         "vendor_key": vendor,
+        "platform": PLATFORMS.get(vendor, {}).get("platform", "Google AI Studio" if vendor == "google" else ""),
         "model": model,
         "commit_sha": commit_sha,
         "run_date": run_date,
-        "cost": "¥0（免费层/免费额度）",
+        "resumed_from": (resume or {}).get("run_date", ""),
+        "cost": cost,
+        "run_command": command,
         "case_set": "docs/model-cases-12.json v2-12case-20261216",
         "complete": False,
         "cases": results,
     }
-    out = (out_dir or ROOT / "docs" / "model-runs") / f"{run_date}-{vendor}-{model}.json"
-    for idx, entry in enumerate(cases):
+    out = (out_dir or ROOT / "docs" / "model-runs") / f"{run_date}-{vendor}-{re.sub(r'[^A-Za-z0-9._-]+', '_', model)}.json"
+    for idx, entry in enumerate(e for e in cases if e["id"] not in done):
         if idx and interval_s:
             time.sleep(interval_s)
         case_id, case_name = entry["id"], entry["design_case"]
@@ -385,7 +394,7 @@ def run_vendor(vendor: str, model: str, commit_sha: str,
             "repair_count": gate["repair_count"],
             "gate_errors": gate["errors"],
             "intent_payload": gate["payload"],
-            "run_command": f"python3 tools/run_model_ledger.py --vendor {vendor} --model {model}",
+            "run_command": command,
         }
         score_detail = score_case(case_id, actual, gate["payload"], receipt.status)
         score_detail["category_ok"] = category_ok
@@ -430,13 +439,88 @@ def run_vendor(vendor: str, model: str, commit_sha: str,
     return archive
 
 
+def _wrong_pass(case: dict) -> bool:
+    """改动或回执错了却放行。模型可以答错，这个数必须是 0。"""
+    d = case["score_detail"]
+    return str(d["receipt_got"]).startswith("READY") and not (d["targets_ok"] and d["receipt_ok"])
+
+
+def summary(run_dir: Path | None = None) -> tuple[list, dict]:
+    """(每份留档一行, {提交: 12 题跑满且全对的模型厂商})。一家模型厂商只计一次，不同提交不能相加。"""
+    total, runs, passed = len(load_cases()), [], {}
+    for f in sorted((run_dir or ROOT / "docs" / "model-runs").glob("*.json")):
+        a = json.loads(f.read_text(encoding="utf-8")); cases = a["cases"]
+        r = {"maker": PLATFORMS.get(a.get("vendor_key"), {}).get("maker") or a["vendor"], "platform": a.get("platform", "—"),
+             "model": a["model"], "commit": a["commit_sha"], "date": a["run_date"], "ran": len(cases),
+             "hits": sum(bool(c["hit"]) for c in cases),
+             "wrong_pass": sum(map(_wrong_pass, cases)) if all("score_detail" in c for c in cases) else "旧口径没记"}
+        runs.append(r)
+        if r["ran"] == r["hits"] == total:
+            passed.setdefault(r["commit"], set()).add(r["maker"])
+    return runs, passed
+
+
+def _same_code(commit: str) -> bool:
+    """那次提交到现在，引擎、运行器、题目都没变过，成绩才算当前版本的。"""
+    return subprocess.run(["git", "-C", str(ROOT), "diff", "--quiet", commit, "--", "eco_sentinel",
+                           "tools/run_model_ledger.py", "docs/model-cases-12.json", "tests/cases"],
+                          capture_output=True).returncode == 0
+
+
+def _commit() -> str:
+    """台账钉在哪个提交上由 git 说了算；代码改过没提交的不许跑正式台账。"""
+    git = lambda *a: subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True).stdout.strip()
+    dirty = [x for x in git("status", "--porcelain").splitlines() if "docs/model-runs/" not in x]
+    if dirty:
+        raise SystemExit(f"工作区有 {len(dirty)} 处改动没提交，跑出来的成绩对不上任何版本：先提交或切到标签再跑")
+    return git("rev-parse", "--short=7", "HEAD")
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="多模型台账实测（12 题冻结集）")
-    parser.add_argument("--vendor", required=True, choices=sorted(VENDORS))
-    parser.add_argument("--model", required=True)
-    parser.add_argument("--commit-sha", default="", help="作品版本锚点（7 位短哈希）")
-    args = parser.parse_args()
-    archive = run_vendor(args.vendor, args.model, args.commit_sha)
+    ap = argparse.ArgumentParser(description="多模型台账实测（12 题冻结集）")
+    ap.add_argument("--summary", action="store_true", help="汇总已有留档，不调用模型")
+    ap.add_argument("--vendor", choices=sorted(VENDORS))
+    ap.add_argument("--model", help="写具体版本，不收 -latest 这类会变的别名")
+    ap.add_argument("--cost", default="未填", help="按控制台账单如实填，例如 ¥0（免费额度）")
+    ap.add_argument("--base-url"); ap.add_argument("--key-env")
+    ap.add_argument("--maker", help="模型是谁家的（不是平台）"); ap.add_argument("--platform", default="")
+    ap.add_argument("--interval", type=float, default=5.0, help="题间隔秒数")
+    ap.add_argument("--resume", metavar="FILE", help="接着上次没跑满的留档跑")
+    args = ap.parse_args()
+    if args.summary:
+        runs, passed = summary()
+        print("模型厂商 | 平台 | 模型 | 提交 | 日期 | 跑了 | 命中 | 答错却放行")
+        for r in runs:
+            print(" | ".join(str(r[k]) for k in ("maker", "platform", "model", "commit", "date", "ran", "hits", "wrong_pass")))
+        now = {c for c in passed if _same_code(c)}
+        for c, makers in passed.items():
+            print(f"{c}  12 题全对 {len(makers)} 家：{'、'.join(sorted(makers))}"
+                  + ("" if c in now else "（之后代码改过，不算当前版本）"))
+        print(f"当前版本可申报 {max((len(passed[c]) for c in now), default=0)} 家")
+        return 0
+    vendor = args.vendor
+    if args.base_url:
+        if vendor or not (args.key_env and args.maker):
+            ap.error("--base-url 要和 --key-env、--maker 一起给，且不与 --vendor 同用")
+        vendor = "custom"
+        PLATFORMS[vendor] = {"maker": args.maker, "platform": args.platform, "key": args.key_env, "url": args.base_url}
+        VENDORS[vendor] = (args.maker, partial(call_openai, vendor))
+    if not vendor or not args.model:
+        ap.error("要给 --vendor（或 --base-url）和 --model")
+    if args.model.endswith("-latest"):
+        ap.error(f"{args.model} 是会变的别名，今天和下周可能不是同一个模型；请写具体版本")
+    key = PLATFORMS[vendor]["key"] if vendor in PLATFORMS else "GEMINI_API_KEY"
+    if not os.environ.get(key):
+        ap.error(f"没有环境变量 {key}")
+    command = "python3 tools/run_model_ledger.py " + (f"--vendor {vendor}" if args.vendor else
+        f"--base-url {args.base_url} --key-env {args.key_env} --maker {args.maker} --platform {args.platform}") + f" --model {args.model}"
+    resume = json.loads(Path(args.resume).read_text(encoding="utf-8")) if args.resume else None
+    try:
+        archive = run_vendor(vendor, args.model, _commit(), interval_s=args.interval,
+                             cost=args.cost, command=command, resume=resume)
+    except RuntimeError as e:
+        print(f"停在半路：{e}\n答过的题已经落盘；额度恢复后加 --resume 那份留档接着跑", file=sys.stderr)
+        return 2
     return 0 if archive["hits"] == len(load_cases()) else 1
 
 

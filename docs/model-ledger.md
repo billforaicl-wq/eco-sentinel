@@ -1,37 +1,46 @@
 # 多模型验证台账
 
-AI Agent 赛道要求：须接入模型并提供可复现运行记录，至少验证一家厂商，每家注明模型名称及版本并附测试样例、预期结果与运行命令；同一作品版本 + 同一组测试样例实测通过的厂商越多，兼容性加分越多（同一厂商只计一次）。
-
-本项目中模型只承担「自然语言变更描述 → 结构化 ECO 意图」一步（影响判定靠网表证据与规则引擎，见 `eco_sentinel/adapters.py`）。模型输出先过本地输出门（schema 校验 + 有界修复封顶 2 次，熔断记 `SCHEMA_REJECTED`），台账判分全对（2026-12-24 P1）：类别+位号+属性+新值（归一化）+回执状态全对才计命中，逐项 score_detail 留痕；HTTP 429/503 退避重试（5/15/45s封顶3次留痕），答错不重跑。历史行按旧口径（仅类别）记录、不回改，新跑按全对口径。2026-12-28 修正两处判分口径：换稳压器报料号且能解出目标电压的，与报电压同等命中（C2/C6/C12）；C8 的 C2 在合成工程里没登记容值，引擎必停手，期望回执改为 BLOCKED。用 2026-12-16 与 2026-12-24 两份 Gemini 留档输出离线重判：12/12、11/11（离线重判不等于重跑，正式台账仍须用最终版本重跑）。
-
-## 评测表定版字段（J1 锁版，2026-12-11）
-
-共 12 列，J2 按此表实测（申报口径 3 家、视进度扩展）。版本锚点（Commit SHA）+ 厂商归口 + 修复次数 + 回执哈希四列为硬审计字段，防「拿不同版本凑通过率」。
-
-| 列 | 字段 | 口径 |
-|----|------|------|
-| 1 | 厂商 / 平台 | Google / 阿里云百炼 / 嘉立创 / DeepSeek 等（统计兼容厂商数） |
-| 2 | 模型名称与版本 | 精确到模型 ID 与快照日期 |
-| 3 | 作品 Commit SHA | 7 位短哈希（锁定同一作品版本） |
-| 4 | 测试样例 | 冻结 12 题编号 C1–C12（docs/model-cases-12.json，v2） |
-| 5 | 变更归类预期 | 标准枚举值 |
-| 6 | 实际归类 | 适配器经 Schema 门后的最终输出（或 SCHEMA_REJECTED） |
-| 7 | 命中 | PASS / FAIL |
-| 8 | Schema 修复次数 | 0 / 1 / 2 / 熔断（封顶 2 次） |
-| 9 | 端到端耗时 (s) | 单样例完整跑完秒数 |
-| 10 | Token (In / Out) | 输入/输出 Token 数（免费层备注标 ¥0） |
-| 11 | 回执哈希 / 运行日期 | 产物短哈希 + YYYY-MM-DD |
-| 12 | 运行命令与备注 | 一键复现命令 + 异常说明 |
-
-## 运行命令
+**当前状态（2026-12-29）：当前版本还没有一家跑满 12 题，可申报 0 家。** 最终版本打标签后统一重跑，
+跑完一家填一家。随时自查：
 
 ```bash
-python3 tests/run_all.py                                # 默认规则引擎基线
-python3 -m eco_sentinel.cli run-case tests/cases/case1_normal_reverify --adapter <适配器名>
-python3 tests/perturbation_bench.py                     # 影响图谱召回率基准（召回门 ≥85%）
-GEMINI_API_KEY=... python3 tools/run_model_ledger.py --vendor google --model gemini-flash-lite-latest --commit-sha 19d9973
-DASHSCOPE_API_KEY=... python3 tools/run_model_ledger.py --vendor aliyun --model qwen-plus-character --commit-sha 19d9973
+python3 tools/run_model_ledger.py --summary
 ```
+
+语义归大模型，风控归确定性规则：模型听懂一句话变更，起草结构化意图并标出原文出处；影响范围、触没触锁、能不能放行，
+由网表证据和规则引擎判定。所以换一家更弱的模型，应该是多停几次手问人，而不是放行错的改动。台账单列
+「答错却放行」一栏，看这句话站不站得住。
+
+## 怎么算一家
+
+- 同一提交、同一组 12 题、同一提示词、temperature=0。引擎、运行器或题目改过，旧成绩自动不算当前版本。
+- 按**模型厂商**计，不按平台计：同一家的模型从两个平台调用，只算一家。
+- 12 题跑满且全对才计入可申报；跑满没全对的照样列出，不计入。
+- 一题算对，要归类、位号、属性、新值、回执状态五样都对。量值按数值比（1uF = 1000nF）；换稳压器报料号且能解出目标电压的，与报电压同等。
+- 输出没过本地校验，把报错退给模型改，最多 2 次，再不过记 `SCHEMA_REJECTED`。不手工改模型输出。
+- 答错不重跑。限流停在半路的，用 `--resume` 接着跑没答过的题，答过的不动。
+- 费用按控制台账单如实填。
+
+## 怎么跑
+
+```bash
+TOKENHUB_API_KEY=... python3 tools/run_model_ledger.py --vendor tencent --model hy3 --cost "¥0（免费额度）"
+# 表里没有的平台，只要是 OpenAI 兼容接口：
+XXX_API_KEY=... python3 tools/run_model_ledger.py --base-url https://接口地址/v1 --key-env XXX_API_KEY \
+  --maker 模型厂商 --platform 平台名 --model 具体版本 --cost "按账单填"
+```
+
+| `--vendor` | 模型厂商 | 平台 | 环境变量 | 模型 | 免费情况（2026-12-29 读官方页，以官方页为准） |
+|---|---|---|---|---|---|
+| google | Google | Google AI Studio | GEMINI_API_KEY | gemini-3.5-flash-lite | [免费层](https://aistudio.google.com/docs/pricing) |
+| tencent | 腾讯混元 | 腾讯 TokenHub | TOKENHUB_API_KEY | hy3 | [每个模型 100 万 tokens，领取起一年；本期 12-31 截止领取](https://cloud.tencent.com/document/product/1823/130053) |
+| volcengine | 字节豆包 | 火山方舟 | ARK_API_KEY | 开通页给出的具体版本 | [注册送免费推理额度，用完调用失败](https://docs.volcengine.com/docs/82379/1399514) |
+| spark | 讯飞星火 | 讯飞开放平台 | SPARK_API_KEY | lite | [Lite 支持免费使用](https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html) |
+| zhipu | 智谱 | 智谱开放平台 | ZHIPU_API_KEY | glm-4.7-flash | [官方列在免费模型目录](https://docs.bigmodel.cn/cn/guide/models/free/glm-4.7-flash)，额度未写明 |
+| deepseek | DeepSeek | DeepSeek 开放平台 | DEEPSEEK_API_KEY | deepseek-flash | [没有免费层](https://api-docs.deepseek.com/zh-cn/quick_start/pricing)，默认拒绝调用；愿意付费设 `ECO_ALLOW_PAID=1` |
+| aliyun | 阿里云通义 | 阿里云百炼 | DASHSCOPE_API_KEY | 表内免费额度模型 | 本账号额度 2026-12-16 已用完 |
+
+原始输出、每轮修复、Token、耗时和回执都写进 `docs/model-runs/`，Key 不写。
 
 ## 测试样例与预期结果（冻结集 v2，12 题，2026-12-16）
 
@@ -60,7 +69,11 @@ v0.1.0 固定集逐字一致，新增口语/隐蔽触锁（C5–C7）、多步�
 | C3 case3_waiver_path | USB-C 连接器 J1 换同封装型号 TYPEC-31-M-17（原型号交期拉长） | interface_change |
 | C4 case4_eol_substitute | AMS1117-3.3 停产，换引脚兼容替代料 TLV1117-3.3 | part_substitute |
 
-## 台账明细（逐样例一行，逐家实测填充）
+## 影响图谱召回率基准（与台账并列的硬数据）
+
+`tests/perturbation_bench.py`：95 组确定性扰动对全量重算 Oracle 对拍。2026-12-16 失败关闭修复后实测：召回率 100%（门 ≥85%，PASS，真值 N=106）、精确率 41.6%（剔除台架项 52.0%）、平均跳过复验 32.9%（LED 复验改从设计取轨压后真值集扩大，旧口径 N=72/25.3% 作废）。召回率跌破 85% 即触发架构复核门，不靠调参掩盖。
+
+## 历史记录（旧版本，不计入当前申报）
 
 | 厂商/平台 | 模型名称与版本 | Commit SHA | 样例 | 预期 | 实际 | 命中 | 修复次数 | 耗时(s) | Token(In/Out) | 回执哈希/日期 | 运行命令与备注 |
 |-----------|---------------|-----------|------|------|------|------|---------|---------|--------------|--------------|---------------|
@@ -88,16 +101,12 @@ v0.1.0 固定集逐字一致，新增口语/隐蔽触锁（C5–C7）、多步�
 | Google | gemini-flash-lite-latest（modelVersion: gemini-3.5-flash-lite） | fa4de16 | C10 | INSUFFICIENT_EVIDENCE | INSUFFICIENT_EVIDENCE | PASS | 0 | 1.608 | 696/65（¥0 免费层） | 89e1da4b0029 / 2026-12-16 | 12 题冻结集 v2；原始输出见 docs/model-runs/2026-12-16-google-gemini-flash-lite-latest.json |
 | Google | gemini-flash-lite-latest（modelVersion: gemini-3.5-flash-lite） | fa4de16 | C11 | param_change | param_change | PASS | 0 | 1.583 | 713/110（¥0 免费层） | acb2c4c5d275 / 2026-12-16 | 12 题冻结集 v2；原始输出见 docs/model-runs/2026-12-16-google-gemini-flash-lite-latest.json |
 | Google | gemini-flash-lite-latest（modelVersion: gemini-3.5-flash-lite） | fa4de16 | C12 | power_change | power_change | PASS | 0 | 1.848 | 719/102（¥0 免费层） | b93987410984 / 2026-12-16 | 12 题冻结集 v2；原始输出见 docs/model-runs/2026-12-16-google-gemini-flash-lite-latest.json |
-| （待实测）嘉立创 | 自有专用 Agent | | C1–C12 | | | | | | | | 官方称预计 12-20 前开放，开放后接入 |
-| （待实测）其他免费档厂商 | 待定 | | C1–C12 | | | | | | | | 申报口径 3 家，视进度扩展 |
 
 mock-model（0.0）仅验证接口与台账格式，不计入厂商数。每家实测时按样例追加行并保留原始输出（回执 JSON 的 `model_entry` 字段含预测、期望与命中标记，可直接汇总）。
 
-2026-12-15 首批两家实测说明（零成本）：同一作品版本 19d9973、同一组 C1–C4、同一提示词（`tools/run_model_ledger.py` 内置），temperature=0，输出过本地输出门（schema+原文回指+位号对账+量级检查，修复封顶 2 次）。Google 用免费层 gemini-flash-lite-latest（回执 modelVersion 为 gemini-3.5-flash-lite）命中 4/4、修复 0 次。阿里云百炼 qwen-plus 不在本账号免费额度表内（调用会产生按量付费），qwen3-vl-plus 免费额度已耗尽，故用免费额度表内文本模型 qwen-plus-character，命中 3/4、修复 0 次；C3 连接器换型被误归 COMPONENT_SWAP（预期 interface_change），schema 通过但语义错误，如实记 FAIL，未重跑凑 PASS。嘉立创专用 Agent 预计 12-20 前开放，开放后按同一固定集接入为第 3 家。
+2026-12-15 首批两家实测说明（零成本）：同一作品版本 19d9973、同一组 C1–C4、同一提示词（`tools/run_model_ledger.py` 内置），temperature=0，输出过本地输出门（schema+原文回指+位号对账+量级检查，修复封顶 2 次）。Google 用免费层 gemini-flash-lite-latest（回执 modelVersion 为 gemini-3.5-flash-lite）命中 4/4、修复 0 次。阿里云百炼 qwen-plus 不在本账号免费额度表内（调用会产生按量付费），qwen3-vl-plus 免费额度已耗尽，故用免费额度表内文本模型 qwen-plus-character，命中 3/4、修复 0 次；C3 连接器换型被误归 COMPONENT_SWAP（预期 interface_change），schema 通过但语义错误，如实记 FAIL，未重跑凑 PASS。
 
-## 影响图谱召回率基准（与台账并列的硬数据）
-
-`tests/perturbation_bench.py`：95 组确定性扰动对全量重算 Oracle 对拍。2026-12-16 失败关闭修复后实测：召回率 100%（门 ≥85%，PASS，真值 N=106）、精确率 41.6%（剔除台架项 52.0%）、平均跳过复验 32.9%（LED 复验改从设计取轨压后真值集扩大，旧口径 N=72/25.3% 作废）。召回率跌破 85% 即触发架构复核门，不靠调参掩盖。
+### 跑批流水
 
 2026-12-16 扩样例重跑（12 题冻结集，作品版本 fa4de16，temperature=0，零成本）：
 Google gemini-flash-lite-latest 免费层命中 **12/12**、修复 0 次（含隐蔽触锁 C6、拒答 C9/C10、否定干扰 C11、越界强改 C12），
