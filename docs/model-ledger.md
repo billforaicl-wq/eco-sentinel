@@ -34,7 +34,7 @@ XXX_API_KEY=... python3 tools/run_model_ledger.py --base-url https://接口地�
 |---|---|---|---|---|---|
 | google | Google | Google AI Studio | GEMINI_API_KEY | gemini-3.5-flash-lite | [免费层](https://aistudio.google.com/docs/pricing) |
 | tencent | 腾讯混元 | 腾讯 TokenHub | TOKENHUB_API_KEY | hy3 | [每个模型 100 万 tokens，领取起一年；本期 12-31 截止领取](https://cloud.tencent.com/document/product/1823/130053) |
-| volcengine | 字节豆包 | 火山方舟 | ARK_API_KEY | 开通页给出的具体版本 | [注册送免费推理额度，用完调用失败](https://docs.volcengine.com/docs/82379/1399514) |
+| volcengine | 字节豆包 | 火山方舟 | ARK_API_KEY | 开通页给出的具体版本 | [注册送免费推理额度，用完调用失败](https://docs.volcengine.com/docs/82379/1399514)。先在控制台确认额度在账、开了用完即停，再设 `ECO_FREE_QUOTA_CONFIRMED=1`，不设就拒绝调用 |
 | spark | 讯飞星火 | 讯飞开放平台 | SPARK_API_KEY | lite | [Lite 支持免费使用](https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html) |
 | zhipu | 智谱 | 智谱开放平台 | ZHIPU_API_KEY | glm-4.7-flash | [官方列在免费模型目录](https://docs.bigmodel.cn/cn/guide/models/free/glm-4.7-flash)，额度未写明 |
 | deepseek | DeepSeek | DeepSeek 开放平台 | DEEPSEEK_API_KEY | deepseek-flash | [没有免费层](https://api-docs.deepseek.com/zh-cn/quick_start/pricing)，默认拒绝调用；愿意付费设 `ECO_ALLOW_PAID=1` |

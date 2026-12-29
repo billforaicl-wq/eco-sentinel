@@ -196,7 +196,9 @@ def http_post_json(url: str, payload: dict, headers: dict, timeout: int = 120) -
         raise RuntimeError(f"HTTP {e.code} {url}: {body}") from e
 
 
-GOOGLE_FREE = {"gemini-3.5-flash-lite"}
+GOOGLE_LIVE = "gemini-3.5-flash-lite"  # 现场演示默认用它，必须在免费清单里
+GOOGLE_FREE = {GOOGLE_LIVE}
+
 
 def call_google(model: str, prompt: str) -> tuple[str, dict, str]:
     if model not in GOOGLE_FREE and os.environ.get("ECO_ALLOW_PAID") != "1":

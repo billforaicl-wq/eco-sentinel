@@ -67,10 +67,10 @@ class Vendors(unittest.TestCase):
 
     def test_summary_counts_a_maker_once_and_never_mixes_versions(self):
         with patch.dict(L.VENDORS, {v: (L.VENDORS[v][0], lambda m, p: (answer(p), {}, m)) for v in ("google", "tencent", "zhipu")}):
-            self.run_vendor("tencent", "hy3"); self.run_vendor("tencent", "hy3")
+            self.run_vendor("tencent", "hy3"); self.run_vendor("tencent", "hy3-lite")
             self.run_vendor("google", "g"); self.run_vendor("zhipu", "glm-4.7-flash", commit="fff0000")
         runs, passed = L.summary(self.dir)
-        self.assertEqual((len(runs), passed), (3, {"abc1234": {"腾讯混元", "Google"}, "fff0000": {"智谱"}}))
+        self.assertEqual((len(runs), passed), (4, {"abc1234": {"腾讯混元", "Google"}, "fff0000": {"智谱"}}))
         self.assertEqual({r["wrong_pass"] for r in runs}, {0})
 
     def test_same_value_in_other_units_is_a_hit(self):
@@ -95,10 +95,10 @@ class DemoOnDomesticModel(unittest.TestCase):
     """现场演示不只认 Gemini：国内厂商的 Key 也能走完「一句话进，回执出」。"""
     SAID = "把R3 R4从4.7kΩ换成2.2kΩ"
 
-    def demo(self, *argv, post=None, key="sk-secret"):
+    def demo(self, *argv, post=None, key="sk-secret", gemini=""):
         import demo_live
         t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup); d = Path(t.name)
-        env = {"GEMINI_API_KEY": "", "TOKENHUB_API_KEY": key, "ZHIPU_API_KEY": ""}
+        env = {"GEMINI_API_KEY": gemini, "TOKENHUB_API_KEY": key, "ZHIPU_API_KEY": "", "ECO_ALLOW_PAID": "", "ECO_FREE_QUOTA_CONFIRMED": ""}
         out = io.StringIO()
         with patch.multiple(demo_live, VENDOR="google", MODEL=demo_live.MODEL, CONNECTOR_HELPER=Path("/nonexistent")), \
                 patch.object(L, "http_post_json", post or (lambda *a, **k: self.fail("不该发请求"))), patch.dict(os.environ, env), \
@@ -128,6 +128,22 @@ class DemoOnDomesticModel(unittest.TestCase):
         self.assertIn("LIVE · hy3-20261215", out)
         for f in d.rglob("*.json"):
             self.assertNotIn("sk-secret", f.read_text(encoding="utf-8"))
+
+    def test_default_command_is_not_refused_by_our_own_free_list(self):
+        """README 那条不写 --vendor 的命令：有 Gemini Key 就得真把请求发出去。"""
+        urls = []
+
+        def post(url, payload, headers, timeout=120):
+            urls.append(url.rsplit("/", 1)[1])
+            targets = [{"refdes": r, "attribute": "value", "from_val": "4.7kΩ", "to_val": "2.2kΩ", "source_span": self.SAID} for r in ("R3", "R4")]
+            return {"modelVersion": "v", "candidates": [{"content": {"parts": [{"text": json.dumps(
+                {"intent_type": "PARAM_CHANGE", "targets": targets, "rationale": "x"}, ensure_ascii=False)}]}}]}
+        code, d, out = self.demo("--live", "--say", self.SAID, post=post, gemini="k")
+        self.assertEqual((code, urls), (0, ["gemini-3.5-flash-lite:generateContent"]), out)
+        self.assertEqual(json.loads((d / "e/receipt.json").read_text(encoding="utf-8"))["model_entry"]["model"], "gemini-3.5-flash-lite")
+        for vendor, p in L.PLATFORMS.items():  # 不写 --model 时用的型号，家家都得在自己的免费清单里
+            if "model" in p:
+                self.assertIn(p["model"], p["free"], vendor)
 
     def test_no_key_or_refused_call_leaves_no_receipt(self):
         def quota(*a, **k):

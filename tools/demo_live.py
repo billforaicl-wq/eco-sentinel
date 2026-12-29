@@ -55,12 +55,12 @@ from eco_sentinel import term_view
 from eco_sentinel.engine import Sentinel, _parse_quantity
 from eco_sentinel.io import load_design
 from eco_sentinel.model import Change, ChangeOrder
-from run_model_ledger import PLATFORMS, VENDORS, build_prompt, extract_json
+from run_model_ledger import GOOGLE_LIVE, PLATFORMS, VENDORS, build_prompt, extract_json
 import eda_apply
 
 DESIGN_CASE = "case6_real_rev3_reverify"  # rev3-4layer 真实工程设计
 PROJECT_COPY = "/tmp/eco-demo/rev3-copy.eprj3"  # 英文路径占位，实跑换副本路径
-VENDOR, MODEL = "google", "gemini-flash-lite-latest"  # --vendor / --model 换别家
+VENDOR, MODEL = "google", "gemini-flash-lite-latest"  # 重放档记的就是它；现场调用的型号在 main 里定
 CONNECTOR_HELPER = Path.home() / "workspace/custom-connectors/custom.gemini-api/bin/gemini_api.py"
 
 DEMO_CASES = [
@@ -276,7 +276,7 @@ def main() -> int:
     mode.add_argument("--live", action="store_true", help="真模型调用，无 key 报错")
     mode.add_argument("--replay", metavar="FILE", help="重放留档模型输出（标注 REPLAY）")
     ap.add_argument("--vendor", choices=sorted(VENDORS), help="用哪家模型，默认 google；Key 的环境变量名见 docs/model-ledger.md")
-    ap.add_argument("--model", help="具体型号；腾讯、智谱、讯飞不写就用免费的那个")
+    ap.add_argument("--model", help="具体型号；Google、腾讯、智谱、讯飞不写就用免费的那个")
     ap.add_argument("--only", choices=[c["id"] for c in DEMO_CASES])
     ap.add_argument("--say", metavar="一句话", help="任意口语变更（只能配 --live）")
     ap.add_argument("--design", metavar="FILE", help="自己的板子（tools/import_board.py 生成），配 --say 用")
@@ -286,11 +286,11 @@ def main() -> int:
     if (args.vendor or args.model) and not args.live:
         ap.error("--vendor、--model 只能配 --live：重放的是留档输出，不是这家模型说的")
     global VENDOR, MODEL
-    if args.vendor and args.vendor != VENDOR:
-        VENDOR, MODEL = args.vendor, args.model or PLATFORMS[args.vendor].get("model")
+    if args.live:
+        VENDOR = args.vendor or VENDOR
+        MODEL = args.model or (PLATFORMS[VENDOR].get("model") if VENDOR in PLATFORMS else GOOGLE_LIVE)
         if not MODEL:
-            ap.error(f"{args.vendor} 要写 --model，型号以你在控制台开通的为准")
-    MODEL = args.model or MODEL
+            ap.error(f"{VENDOR} 要写 --model，型号以你在控制台开通的为准")
     if args.say and not args.live:
         ap.error("--say 只能配 --live：重放档里没有这句话的模型输出，不拿别的输出顶替")
     if args.design and not args.say:
