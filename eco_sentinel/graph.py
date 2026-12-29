@@ -62,6 +62,15 @@ def _net_voltage_token(name: str):
 _OUTPUT_PIN_RE = re.compile(r"^(OUT|VOUT|OUTPUT|VO)$", re.IGNORECASE)
 
 
+def missing_deps(design: Design, v) -> list | None:
+    """这条旧结论登记的依赖里，板上没有的那几个；什么依赖都没登记的返回 None。"""
+    chk = v.check
+    refs = v.dep_components | set(chk.get("refs") or []) | {chk[k] for k in ("ref", "resistor_ref", "rail_ref", "led_ref") if chk.get(k)}
+    if not v.dep_components and not v.dep_nets and v.depends_on.get("scope") != "bom":
+        return None
+    return sorted(refs - {c.ref for c in design.components}) + sorted(v.dep_nets - {n.name for n in design.nets})
+
+
 def constraint_rail_nets(design: Design, con) -> set:
     """锁定约束的锚定轨：按账本锚点器件/引脚角色+拓扑推导，不靠网名正则
     （Claude 终审 P0-5：3V3 改名 VDDA 锁门不得失效）。
@@ -364,9 +373,13 @@ def compute_impact(design: Design, order: ChangeOrder) -> dict:
         deps = v.dep_components - (stop if v.dep_nets else set())
         hits = [reach_comps[r] for r in deps if r in reach_comps]
         hits += [reach_nets[n] for n in v.dep_nets if n in reach_nets]
+        lost = missing_deps(design, v)
         if not changed_refs:
             beyond_boundary.append(v.id)
             basis[v.id] = "未判定：变更单没有可执行条目，影响面没有计算"
+        elif lost is None or lost:  # 账本写错字时，「碰不到」只说明板上没有这个名字
+            beyond_boundary.append(v.id)
+            basis[v.id] = f"未判定：账本写它依赖 {'、'.join(lost)}，板上没有" if lost else "未判定：账本没写它依赖什么"
         elif hits:
             hop, path = min(hits)
             beyond_boundary.append(v.id)

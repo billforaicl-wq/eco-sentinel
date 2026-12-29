@@ -74,8 +74,11 @@ def lines(result: dict, design, color: bool = True) -> list:
             out.append(f"  {c(RED, '要重签')}  {show(r['pending_signoff'])}")
         for i in r["reverified"]:
             out.append(f"  {c(GREEN, '已复验')}  {names.get(i, i)}   {c(DIM, r['reverify_details'].get(i, ''))}")
-        if r["model_outside"]:
-            out.append(f"  {c(GOLD, '未判定')}  {show(r['model_outside'])}   {c(DIM, '走得到但没复算')}")
+        unknown = [i for i in r["model_outside"] if "账本" in basis.get(i, "")]
+        if near := [i for i in r["model_outside"] if i not in unknown]:
+            out.append(f"  {c(GOLD, '未判定')}  {show(near)}   {c(DIM, '走得到但没复算')}")
+        for i in unknown:
+            out.append(f"  {c(GOLD, '未判定')}  {names.get(i, i)}   {c(DIM, basis[i].removeprefix('未判定：'))}")
         for i in r["retained"]:
             out.append(f"  沿用    {names.get(i, i)}   {c(DIM, basis.get(i, '').removeprefix('沿用：'))}")
     verdict = {"READY": c(GREEN, "READY"), "READY_WITH_WAIVER": c(GOLD, "READY（有人工豁免）")}.get(r["status"], c(RED, "BLOCKED"))

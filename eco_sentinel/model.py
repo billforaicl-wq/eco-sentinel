@@ -12,6 +12,46 @@ import json
 from dataclasses import dataclass, field
 
 
+_TEXTS = "文字组成的列表 []"
+_SHAPE_NAMES = {str: "文字", dict: "字典 {}", list: "列表 []", float: "数字", _TEXTS: _TEXTS}
+
+
+def _texts(*keys) -> dict:
+    return dict.fromkeys(keys, str)
+
+
+_DESIGN_SHAPE = {**_texts("name", "version"), **dict.fromkeys(("components", "nets", "constraints", "verifications"), list), "approvers": _TEXTS}
+_COMPONENT_SHAPE = {**_texts("ref", "part", "value", "footprint"), "cost": float, "params": dict, "position": dict}
+_CONSTRAINT_SHAPE = {**_texts("id", "description", "level", "evidence"), "rule": dict}
+_VERIFICATION_SHAPE = {**_texts("id", "name", "evidence", "status"), "depends_on": dict, "check": dict}
+_RULE_SHAPE = {**_texts("type", "ref", "param", "net", "part", "footprint", "resistor_ref", "rail_ref", "rail_param", "led_ref",
+                        "vf_param", "scope"), **dict.fromkeys(("refs", "components", "nets"), _TEXTS)}
+_CHANGE_SHAPE = {**_texts("type", "ref", "field", "new_part", "new_footprint"), "new_params": dict, "affects_nets": _TEXTS, "new_position": dict}
+_ORDER_SHAPE = {**_texts("id", "description", "intent_gate_status"), "changes": list, "waivers": list, "intent": dict}
+
+
+def _fits(value, kind) -> bool:
+    if kind == _TEXTS:
+        return isinstance(value, list) and all(isinstance(x, str) for x in value)
+    if kind is float:
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, kind)
+
+
+def _check_shape(d, shape: dict, where: str, required=()) -> dict:
+    """人手写的变更单、账本写坏了，说清楚是哪一条的哪个字段，不甩一屏报错。"""
+    show = lambda v: s if len(s := json.dumps(v, ensure_ascii=False)) <= 80 else s[:80] + "…"
+    if not isinstance(d, dict):
+        raise ValueError(f"{where}应该是字典 {{}}，写成了 {show(d)}")
+    for key in required:
+        if key not in d:
+            raise ValueError(f"{where}缺字段 {key}")
+    for key, kind in shape.items():
+        if key in d and not _fits(d[key], kind):
+            raise ValueError(f"{where}的 {key} 应该是{_SHAPE_NAMES[kind]}，写成了 {show(d[key])}")
+    return d
+
+
 @dataclass
 class Component:
     ref: str
@@ -24,7 +64,8 @@ class Component:
     position: dict = field(default_factory=dict)
 
     @classmethod
-    def from_dict(cls, d: dict) -> "Component":
+    def from_dict(cls, d: dict, where: str = "器件") -> "Component":
+        _check_shape(d, _COMPONENT_SHAPE, where, ("ref",))
         return cls(
             ref=d["ref"],
             part=d.get("part", ""),
@@ -53,7 +94,10 @@ class Net:
     pins: list = field(default_factory=list)  # [{"ref": "U1", "pin": "VDD"}, ...]
 
     @classmethod
-    def from_dict(cls, d: dict) -> "Net":
+    def from_dict(cls, d: dict, where: str = "网络") -> "Net":
+        _check_shape(d, {"name": str, "pins": list}, where, ("name",))
+        for p in d.get("pins", []):
+            _check_shape(p, _texts("ref", "pin"), f"{where} {d['name']} 的引脚", ("ref",))
         return cls(name=d["name"], pins=list(d.get("pins", [])))
 
     def refs(self) -> set:
@@ -71,7 +115,9 @@ class Constraint:
     evidence: str = ""
 
     @classmethod
-    def from_dict(cls, d: dict) -> "Constraint":
+    def from_dict(cls, d: dict, where: str = "约束") -> "Constraint":
+        _check_shape(d, _CONSTRAINT_SHAPE, where, ("id",))
+        _check_shape(d.get("rule", {}), _RULE_SHAPE, f"约束 {d['id']} 的 rule ")
         return cls(
             id=d["id"],
             description=d.get("description", ""),
@@ -93,7 +139,10 @@ class Verification:
     status: str = "pass"
 
     @classmethod
-    def from_dict(cls, d: dict) -> "Verification":
+    def from_dict(cls, d: dict, where: str = "旧结论") -> "Verification":
+        _check_shape(d, _VERIFICATION_SHAPE, where, ("id",))
+        for part in ("depends_on", "check"):
+            _check_shape(d.get(part, {}), _RULE_SHAPE, f"旧结论 {d['id']} 的 {part} ")
         return cls(
             id=d["id"],
             name=d.get("name", ""),
@@ -124,13 +173,15 @@ class Design:
 
     @classmethod
     def from_dict(cls, d: dict) -> "Design":
+        _check_shape(d, _DESIGN_SHAPE, "设计文件")
+        read = lambda kind, key, name: [kind.from_dict(x, f"第 {i} 个{name}") for i, x in enumerate(d.get(key, []), 1)]
         return cls(
             name=d.get("name", ""),
             version=d.get("version", ""),
-            components=[Component.from_dict(c) for c in d.get("components", [])],
-            nets=[Net.from_dict(n) for n in d.get("nets", [])],
-            constraints=[Constraint.from_dict(c) for c in d.get("constraints", [])],
-            verifications=[Verification.from_dict(v) for v in d.get("verifications", [])],
+            components=read(Component, "components", "器件"),
+            nets=read(Net, "nets", "网络"),
+            constraints=read(Constraint, "constraints", "约束"),
+            verifications=read(Verification, "verifications", "旧结论"),
             approvers=list(d.get("approvers", [])),
         )
 
@@ -145,25 +196,6 @@ class Design:
 
     def copy(self) -> "Design":
         return copy.deepcopy(self)
-
-
-_SHAPE_NAMES = {str: "文字", dict: "字典 {}", list: "列表 []"}
-_CHANGE_SHAPE = {"type": str, "ref": str, "field": str, "new_part": str, "new_footprint": str,
-                 "new_params": dict, "affects_nets": list, "new_position": dict}
-_ORDER_SHAPE = {"id": str, "description": str, "changes": list, "waivers": list, "intent": dict, "intent_gate_status": str}
-
-
-def _check_shape(d, shape: dict, where: str, required=()) -> dict:
-    """手写的变更单写坏了，说清楚是哪一条的哪个字段，不甩一屏报错。"""
-    if not isinstance(d, dict):
-        raise ValueError(f"{where}应该是字典 {{}}，写成了 {json.dumps(d, ensure_ascii=False)}")
-    for key in required:
-        if key not in d:
-            raise ValueError(f"{where}缺字段 {key}")
-    for key, kind in shape.items():
-        if key in d and not isinstance(d[key], kind):
-            raise ValueError(f"{where}的 {key} 应该是{_SHAPE_NAMES[kind]}，写成了 {json.dumps(d[key], ensure_ascii=False)}")
-    return d
 
 
 @dataclass

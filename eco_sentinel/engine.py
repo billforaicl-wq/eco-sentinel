@@ -51,7 +51,14 @@ def apply_changes(design: Design, order: ChangeOrder) -> Design:
 
 
 def run_check(design: Design, verification: Verification) -> tuple[bool, str]:
-    """执行一项可计算复验检查，返回 (是否通过, 读数说明)。"""
+    """执行一项可计算复验检查，返回 (是否通过, 读数说明)；检查写坏了按未通过处理。"""
+    try:
+        return _run_check(design, verification)
+    except (KeyError, TypeError, ValueError) as e:
+        return False, f"检查写坏了，没法算（{e.args[0] if e.args else e}），按未通过处理"
+
+
+def _run_check(design: Design, verification: Verification) -> tuple[bool, str]:
     check = verification.check
     ctype = check.get("type", "")
     if check.get("requires_hardware"):

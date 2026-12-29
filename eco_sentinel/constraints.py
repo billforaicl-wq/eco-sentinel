@@ -26,7 +26,7 @@ import math
 
 from .adapters import decode_part_resistance, decode_part_voltage
 from .graph import (ImpactGraph, _bbox_gap, capacitance_kept, constraint_rail_nets,
-                    derived_changed_nets)
+                    derived_changed_nets, missing_deps)
 from .model import ChangeOrder, Constraint, Design
 
 KNOWN_RULE_TYPES = ("param_equals", "param_range", "cost_max", "part_locked",
@@ -34,7 +34,14 @@ KNOWN_RULE_TYPES = ("param_equals", "param_range", "cost_max", "part_locked",
 
 
 def evaluate_rule(design: Design, constraint: Constraint) -> tuple[bool, str]:
-    """在给定设计上求值一条约束，返回 (是否满足, 说明)。"""
+    """在给定设计上求值一条约束，返回 (是否满足, 说明)；规则写坏了按不满足处理，原因由账本校验说。"""
+    try:
+        return _evaluate_rule(design, constraint)
+    except (KeyError, TypeError, ValueError) as e:
+        return False, f"规则写坏了，没法求值（{e.args[0] if e.args else e}）"
+
+
+def _evaluate_rule(design: Design, constraint: Constraint) -> tuple[bool, str]:
     rule = constraint.rule
     rtype = rule.get("type", "")
     if rtype == "param_equals":
@@ -250,6 +257,14 @@ def validate_constraint_ledger(design: Design) -> list:
     errors = []
     refs = {c.ref for c in design.components}
     net_names = {n.name for n in design.nets}
+    ids = [v.id for v in design.verifications]
+    errors += [f"旧结论 {i} 登记了两次，账本不可核，拒绝执行" for i in sorted({i for i in ids if ids.count(i) > 1})]
+    for v in design.verifications:
+        lost = missing_deps(design, v)
+        if lost is None:
+            errors.append(f"旧结论 {v.id} 没写依赖哪些器件和网络，没法判断受不受影响，先补账本")
+        elif lost:
+            errors.append(f"旧结论 {v.id} 依赖的 {'、'.join(lost)} 板上没有，账本可能写错了，先改账本")
     seen = set()
     for con in design.constraints:
         cid = con.id or "(无id)"

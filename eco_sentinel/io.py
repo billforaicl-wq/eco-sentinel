@@ -29,6 +29,10 @@ def _load(path: str | Path, build):
         raise ValueError(f"{Path(path).name}：{e}") from e
 
 
+def load_json(path: str | Path):
+    return _load(path, lambda data: data)
+
+
 def load_design(path: str | Path) -> Design:
     return _load(path, Design.from_dict)
 

@@ -30,8 +30,8 @@ _SET_FIELDS = ("impacted", "reverified", "pending_signoff", "waived", "model_out
 def hash_of_saved(saved: dict) -> str:
     """按同一套核心字段复算一张已写成 JSON 的回执；字段表只在 Receipt._core 维护一处。"""
     core = {k: saved.get(k) for k in Receipt(case="", change_id="", status="")._core()}
-    for k in _SET_FIELDS:
-        core[k] = sorted(core[k] or [])
+    for k in _SET_FIELDS:  # 被改坏的回执里什么类型都可能有：照样算得出一个对不上的哈希，不在这里报错
+        core[k] = sorted(core[k] or [], key=str) if isinstance(core[k] or [], list) else core[k]
     return _canonical_hash(core)
 
 

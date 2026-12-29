@@ -4,7 +4,8 @@
 读一张真实回执，用嘉立创EDA 官方接口 zoomToRegion / generateIndicatorMarkers 在
 打开的 PCB 上画指示框：改动的器件 → 它挂的锁定轨 → 要重签的结论逐条变红 →
 走得到但没复算的（未判定）框成蓝色 → 可以沿用的框成白色。每个框都来自当次
-回执，换一张回执画面就变。只调用缩放和指示标记接口，不改图元、不保存。
+回执，换一张回执画面就变；回执被改过、和设计不是一套，就不画。
+只调用缩放和指示标记接口，不改图元、不保存。
 
   python3 tools/eda_spotlight.py --receipt out/c10/receipt.json \\
     --design tests/cases/case7_real_rev3_chain_lock/design.json --session <SID>
@@ -22,12 +23,15 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import asdict
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 from eco_sentinel.graph import constraint_rail_nets
-from eco_sentinel.io import load_design
+from eco_sentinel.io import load_design, load_json
+from eco_sentinel.model import ChangeOrder
+from eco_sentinel.receipt import _canonical_hash, hash_of_saved
 from eda_apply import WAIT_LIST_JS
 from eda_executor import StepFailed, call_cli
 from eco_sentinel.term_view import _short
@@ -111,6 +115,16 @@ await __mark([{{type: 'line', startX: p[0], startY: p[1], endX: q[0], endY: q[1]
     return steps
 
 
+def check(design, receipt: dict, order: dict | None = None) -> None:
+    """要画的是这张回执说的事：没被改过，就是这份设计、这张变更单出的。"""
+    if not isinstance(receipt, dict) or not receipt.get("hash") or hash_of_saved(receipt) != receipt["hash"]:
+        raise ValueError("回执被改过，或者不是一张回执")
+    if receipt.get("design_snapshot_hash") != _canonical_hash(asdict(design)):
+        raise ValueError("回执不是这份设计出的")
+    if order is not None and _canonical_hash(asdict(ChangeOrder.from_dict(order))) != receipt.get("change_order_hash"):
+        raise ValueError("变更单和回执不是一套")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="在真 EDA 画布上逐个框出要重签的结论（只看不改）")
     ap.add_argument("--receipt"); ap.add_argument("--change"); ap.add_argument("--design")
@@ -124,8 +138,13 @@ def main() -> int:
     else:
         if not (a.receipt and a.design):
             ap.error("需要 --receipt 和 --design")
-        load = lambda p: json.loads(pathlib.Path(p).read_text(encoding="utf-8"))
-        steps = storyboard(load_design(a.design), load(a.receipt), load(a.change) if a.change else None)
+        try:
+            design, receipt, order = load_design(a.design), load_json(a.receipt), load_json(a.change) if a.change else None
+            check(design, receipt, order)
+        except (OSError, ValueError) as e:
+            print(f"不画：{'找不到 ' + pathlib.Path(e.filename).name if isinstance(e, FileNotFoundError) else e}", file=sys.stderr)
+            return 1
+        steps = storyboard(design, receipt, order)
     if a.print_js:
         print("\n".join(f"// {title}\n{HEADER}{js}" for title, js in steps))
         return 0
