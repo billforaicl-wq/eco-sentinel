@@ -1,0 +1,30 @@
+name: 我在自己的板子上试了
+description: 判对判错都想知道，判错了更要说
+title: "试用："
+labels: ["试用反馈"]
+body:
+  - type: input
+    id: board
+    attributes: {label: 板子规模, placeholder: "例：四层，120 个器件，56 个网络"}
+    validations: {required: true}
+  - type: input
+    id: system
+    attributes: {label: 系统与 Python 版本, placeholder: "例：Windows 11，Python 3.12，Git Bash"}
+    validations: {required: true}
+  - type: input
+    id: said
+    attributes: {label: 你说的那句话, placeholder: "例：把R3从4.7kΩ换成2.2kΩ"}
+    validations: {required: true}
+  - type: textarea
+    id: result
+    attributes: {label: 它给的结果, description: 把终端里从「你说」到「换料清单」的几行贴过来；不方便公开的位号可以改掉, render: text}
+    validations: {required: true}
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: 你觉得对吗
+      options: [对, 漏了该重新确认的结论, 报多了, 不该放行却放行了, 不该停却停了, 没跑起来]
+    validations: {required: true}
+  - type: textarea
+    id: why
+    attributes: {label: 说说哪里对、哪里不对}

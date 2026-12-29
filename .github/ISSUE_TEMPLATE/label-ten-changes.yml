@@ -1,0 +1,35 @@
+name: 帮忙标 10 条
+description: 题目在 docs/label-kit.md，约 20 分钟，不用写代码
+title: "标注："
+labels: ["外部标注"]
+body:
+  - type: input
+    id: who
+    attributes: {label: 怎么称呼你、做硬件多久, placeholder: "例：阿哲，5 年"}
+    validations: {required: true}
+  - type: dropdown
+    id: blind
+    attributes:
+      label: 标之前看过程序的结果吗
+      options: [没看过, 看过]
+    validations: {required: true}
+  - type: input
+    id: minutes
+    attributes: {label: 一共用了多少分钟, placeholder: "例：25"}
+    validations: {required: true}
+  - type: textarea
+    id: answers
+    attributes:
+      label: 答案
+      value: |
+        E01 要重新确认： ；先停手签字：要/不用；理由：
+        E02 要重新确认： ；先停手签字：要/不用；理由：
+        E03 要重新确认： ；先停手签字：要/不用；理由：
+        E04 要重新确认： ；先停手签字：要/不用；理由：
+        E05 要重新确认： ；先停手签字：要/不用；理由：
+        E06 要重新确认： ；先停手签字：要/不用；理由：
+        E07 要重新确认： ；先停手签字：要/不用；理由：
+        E08 要重新确认： ；先停手签字：要/不用；理由：
+        E09 要重新确认： ；先停手签字：要/不用；理由：
+        E10 要重新确认： ；先停手签字：要/不用；理由：
+    validations: {required: true}

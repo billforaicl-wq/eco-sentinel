@@ -7,13 +7,16 @@
 # 不自动改板、不自动录屏；落板动作录制时按分镜真实执行。
 set -euo pipefail
 
-BASE="${ECO_B0_BASE:-$HOME/Desktop/01 项目文件夹/嘉立创改版哨兵/lceda-smoke/rev3-4layer-copy}"
-REC="${ECO_REC_DIR:-$HOME/lceda-record}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+BASE="${ECO_B0_BASE:-$REPO/../lceda-smoke/rev3-4layer-copy}"
+REC="${ECO_REC_DIR:-$HOME/lceda-record}"
 
 echo "== 1/4 干净录制副本 =="
 if [ ! -d "$BASE" ]; then
   echo "找不到干净基线目录: $BASE（或用 ECO_B0_BASE 指定未换料干净副本）" >&2; exit 1
+fi
+if [ -e "$REC" ] && [ ! -f "$REC/prompt-badge-4layer.eprj3" ]; then
+  echo "$REC 已经存在，但不是录制副本，不敢清空；请换一个 ECO_REC_DIR" >&2; exit 1
 fi
 rm -rf "$REC"
 mkdir -p "$REC"

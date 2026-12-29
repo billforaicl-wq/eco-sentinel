@@ -26,6 +26,7 @@ echo "== 2/4 模型输出门与可视化回执单元测试 =="
 "$PY" -m unittest tests.test_speech
 "$PY" -m unittest tests.test_ledger_vendors
 "$PY" -m unittest tests.test_import_board
+"$PY" -m unittest tests.test_docs
 "$PY" tools/eda_gate.py docs/evidence/acceptance-20261228
 "$PY" tests/test_schema_gate.py
 "$PY" tests/test_report.py

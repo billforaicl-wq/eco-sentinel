@@ -1,0 +1,210 @@
+{
+ "design_case": "case6_real_rev3_reverify",
+ "annotator": "",
+ "saw_engine_output": null,
+ "date": "",
+ "param_annotations": {
+  "C14": {
+   "capacitance_nf": 4700
+  }
+ },
+ "annotation_note": "外部标注空白表。填好后另存为 tests/golden/external-<称呼>.json",
+ "entries": [
+  {
+   "id": "E01",
+   "description": "C12（3V3 去耦电容）从 100nF 换成 47nF",
+   "changes": [
+    {
+     "type": "param_change",
+     "ref": "C12",
+     "field": "capacitance_nf",
+     "old": 100,
+     "new": 47,
+     "affects_nets": []
+    }
+   ],
+   "expected_impacted_subset": null,
+   "needs_signoff": null,
+   "rationale": ""
+  },
+  {
+   "id": "E02",
+   "description": "C2（5V 去耦电容）从 100nF 换成 10nF",
+   "changes": [
+    {
+     "type": "param_change",
+     "ref": "C2",
+     "field": "capacitance_nf",
+     "old": 100,
+     "new": 10,
+     "affects_nets": []
+    }
+   ],
+   "expected_impacted_subset": null,
+   "needs_signoff": null,
+   "rationale": ""
+  },
+  {
+   "id": "E03",
+   "description": "R5、R6（SCL2、SDA2 上拉到 5V）都从 4.7kΩ 换成 1kΩ",
+   "changes": [
+    {
+     "type": "param_change",
+     "ref": "R5",
+     "field": "resistance_ohm",
+     "old": 4700,
+     "new": 1000,
+     "affects_nets": []
+    },
+    {
+     "type": "param_change",
+     "ref": "R6",
+     "field": "resistance_ohm",
+     "old": 4700,
+     "new": 1000,
+     "affects_nets": []
+    }
+   ],
+   "expected_impacted_subset": null,
+   "needs_signoff": null,
+   "rationale": ""
+  },
+  {
+   "id": "E04",
+   "description": "C7、C8（晶振负载电容）都从 20pF 换成 12pF",
+   "changes": [
+    {
+     "type": "param_change",
+     "ref": "C7",
+     "field": "capacitance_pf",
+     "old": 20,
+     "new": 12,
+     "affects_nets": []
+    },
+    {
+     "type": "param_change",
+     "ref": "C8",
+     "field": "capacitance_pf",
+     "old": 20,
+     "new": 12,
+     "affects_nets": []
+    }
+   ],
+   "expected_impacted_subset": null,
+   "needs_signoff": null,
+   "rationale": ""
+  },
+  {
+   "id": "E05",
+   "description": "R8（BOOT0 下拉到地）从 10kΩ 换成 100kΩ",
+   "changes": [
+    {
+     "type": "param_change",
+     "ref": "R8",
+     "field": "resistance_ohm",
+     "old": 10000,
+     "new": 100000,
+     "affects_nets": []
+    }
+   ],
+   "expected_impacted_subset": null,
+   "needs_signoff": null,
+   "rationale": ""
+  },
+  {
+   "id": "E06",
+   "description": "R7（NRST 上拉到 3V3）从 10kΩ 换成 100kΩ",
+   "changes": [
+    {
+     "type": "param_change",
+     "ref": "R7",
+     "field": "resistance_ohm",
+     "old": 10000,
+     "new": 100000,
+     "affects_nets": []
+    }
+   ],
+   "expected_impacted_subset": null,
+   "needs_signoff": null,
+   "rationale": ""
+  },
+  {
+   "id": "E07",
+   "description": "C14（3V3 上的 4.7uF 电容）换成 1uF",
+   "changes": [
+    {
+     "type": "param_change",
+     "ref": "C14",
+     "field": "capacitance_nf",
+     "old": 4700,
+     "new": 1000,
+     "affects_nets": []
+    }
+   ],
+   "expected_impacted_subset": null,
+   "needs_signoff": null,
+   "rationale": ""
+  },
+  {
+   "id": "E08",
+   "description": "R1、R2（CC1、CC2 下拉到地）都从 5.1kΩ 换成 56kΩ",
+   "changes": [
+    {
+     "type": "param_change",
+     "ref": "R1",
+     "field": "resistance_ohm",
+     "old": 5100,
+     "new": 56000,
+     "affects_nets": []
+    },
+    {
+     "type": "param_change",
+     "ref": "R2",
+     "field": "resistance_ohm",
+     "old": 5100,
+     "new": 56000,
+     "affects_nets": []
+    }
+   ],
+   "expected_impacted_subset": null,
+   "needs_signoff": null,
+   "rationale": ""
+  },
+  {
+   "id": "E09",
+   "description": "SW2（BOOT0 按键）换一颗同型号的",
+   "changes": [
+    {
+     "type": "part_replace",
+     "ref": "SW2",
+     "new_part": "TS-1088-AR02016",
+     "new_params": {
+      "pin_compatible": true
+     },
+     "new_footprint": "7e13c49e03807aa0",
+     "affects_nets": []
+    }
+   ],
+   "expected_impacted_subset": null,
+   "needs_signoff": null,
+   "rationale": ""
+  },
+  {
+   "id": "E10",
+   "description": "LED200 换一颗同型号的",
+   "changes": [
+    {
+     "type": "part_replace",
+     "ref": "LED200",
+     "new_part": "NCD0402R1",
+     "new_params": {},
+     "new_footprint": "bcc844c57db8242d",
+     "affects_nets": []
+    }
+   ],
+   "expected_impacted_subset": null,
+   "needs_signoff": null,
+   "rationale": ""
+  }
+ ]
+}

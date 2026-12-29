@@ -14,6 +14,7 @@ jobs:
       run: {shell: bash}
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}  # 台账要核成绩属于哪个提交
       - uses: actions/setup-python@v5
         with: {python-version: "${{ matrix.python-version }}"}
       - run: bash reproduce.sh
