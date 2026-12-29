@@ -30,7 +30,7 @@ from eco_sentinel.graph import constraint_rail_nets
 from eco_sentinel.io import load_design
 from eda_apply import WAIT_LIST_JS
 from eda_executor import StepFailed, call_cli
-from term_view import _short
+from eco_sentinel.term_view import _short
 
 RED, GOLD, WHITE, BLUE = (255, 45, 45), (214, 168, 78), (235, 235, 230), (70, 150, 255)
 

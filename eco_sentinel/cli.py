@@ -1,7 +1,8 @@
 """命令行入口：运行单个案例或全部案例，打印回执。
 
 用法：
-  python3 -m eco_sentinel.cli run-case tests/cases/case1_normal_reverify
+  python3 -m eco_sentinel.cli run-case tests/cases/case1_normal_reverify           # 完整回执 JSON
+  python3 -m eco_sentinel.cli run-case tests/cases/case1_normal_reverify --brief   # 只看结论
   python3 -m eco_sentinel.cli run-case <案例目录> --adapter mock-model
 """
 from __future__ import annotations
@@ -15,6 +16,7 @@ from .adapters import get_adapter
 from .engine import Sentinel
 from .io import load_change_order, load_design
 from .report import render_report
+from .term_view import lines
 
 
 def run_case(case_dir: str | Path, adapter_name: str = "rule-engine") -> dict:
@@ -26,6 +28,18 @@ def run_case(case_dir: str | Path, adapter_name: str = "rule-engine") -> dict:
     return receipt.to_dict()
 
 
+def brief(case_dir: str | Path, receipt: dict) -> str:
+    """回执的终端摘要（变更单直接给出改动，没有经过模型）。"""
+    design, order = load_design(Path(case_dir) / "design.json"), load_change_order(Path(case_dir) / "change.json")
+    now = {c.ref: c for c in design.components}
+    targets = [{"refdes": ch.ref, "from_val": now[ch.ref].params.get(ch.param) if ch.param else now[ch.ref].part,
+                "to_val": ch.new if ch.param else ch.new_part} for ch in order.changes if ch.ref in now]
+    return "\n".join(lines({"utterance": order.description, "heard": "变更单  ", "mode": "没有经过模型",
+                            "intent": {"targets": targets}, "receipt": receipt,
+                            "replacements": {ch.ref: ch.new_part for ch in order.changes if ch.new_part}
+                            if receipt["status"].startswith("READY") else None}, design, color=sys.stdout.isatty()))
+
+
 def main(argv: list | None = None) -> int:
     parser = argparse.ArgumentParser(prog="eco-sentinel", description="改版哨兵 ECO Sentinel")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -33,6 +47,7 @@ def main(argv: list | None = None) -> int:
     p_case.add_argument("case_dir", help="案例目录（含 design.json 与 change.json）")
     p_case.add_argument("--adapter", default="rule-engine", help="模型适配器（rule-engine / mock-model）")
     p_case.add_argument("--html", default="", help="同时把可视化回执写入该 HTML 文件")
+    p_case.add_argument("--brief", action="store_true", help="只打印结论，不打印整份 JSON")
     p_report = sub.add_parser("report", help="运行全部案例并生成可视化回执报告")
     p_report.add_argument("--cases", default="tests/cases", help="案例根目录")
     p_report.add_argument("--adapter", default="rule-engine", help="模型适配器（rule-engine / mock-model）")
@@ -41,7 +56,7 @@ def main(argv: list | None = None) -> int:
 
     if args.command == "run-case":
         result = run_case(args.case_dir, adapter_name=args.adapter)
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        print(brief(args.case_dir, result) if args.brief else json.dumps(result, ensure_ascii=False, indent=2))
         if args.html:
             Path(args.html).write_text(render_report([result]), encoding="utf-8")
             print(f"可视化回执已写入 {args.html}", file=sys.stderr)

@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import time
@@ -148,6 +149,7 @@ def main() -> int:
     if not a.project or not a.design or (not a.prep_base and not (a.receipt and a.change)):
         ap.error("需要 --project 和 --design；换料还需要 --receipt 和 --change")
     proj, design = pathlib.Path(a.project).expanduser(), load_design(a.design)
+    a.lceda_pro = shutil.which(a.lceda_pro) or a.lceda_pro  # Windows 上是 .cmd/.exe，要先找到全路径
     confirmation, source, receipt, order = None, None, {}, {}
     try:
         if not proj.exists():

@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tools"))
 import eda_gate
-import term_view
+from eco_sentinel import term_view
 from eco_sentinel.adapters import _REFDES_RE, validate_intent
 from eco_sentinel.engine import Sentinel
 from eco_sentinel.io import load_design

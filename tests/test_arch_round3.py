@@ -137,8 +137,10 @@ class Executor(unittest.TestCase):
         board = self.tmp / "board"; (board / "pcb").mkdir(parents=True)
         (board / "b.eprj3").write_text("{}"); (board / "pcb/PCB1.epcb2").write_text("x")
         self.write(r34())
-        cli = self.tmp / "cli"
-        cli.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{ROOT}/tests/fake_lceda.py" "$@"\n'); cli.chmod(0o755)
+        self.cli = self.tmp / ("cli.cmd" if os.name == "nt" else "cli")
+        self.cli.write_text(f'@"{sys.executable}" "{ROOT / "tests/fake_lceda.py"}" %*\n' if os.name == "nt" else
+                            f'#!/bin/sh\nexec "{sys.executable}" "{ROOT}/tests/fake_lceda.py" "$@"\n', encoding="utf-8")
+        self.cli.chmod(0o755)
 
     def write(self, r, receipt=None):
         self.receipt = receipt or r["receipt"]
@@ -149,10 +151,10 @@ class Executor(unittest.TestCase):
     def go(self, *extra, confirm=True, fault="", project="board/b.eprj3"):
         cmd = [sys.executable, str(ROOT / "tools/eda_executor.py"), "--project", str(self.tmp / project),
                "--receipt", str(self.tmp / "receipt.json"), "--change", str(self.tmp / "change.json"),
-               "--design", str(DESIGN_PATH), "--lceda-pro", str(self.tmp / "cli"), "--out", str(self.tmp / "out")]
+               "--design", str(DESIGN_PATH), "--lceda-pro", str(self.cli), "--out", str(self.tmp / "out")]
         if confirm:
             cmd += ["--confirm", self.phrase]
-        p = subprocess.run(cmd + list(extra), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+        p = subprocess.run(cmd + list(extra), capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL,
                            env=dict(os.environ, FAKE_STATE=str(self.tmp / "state.json"), FAKE_FAULT=fault))
         f = self.tmp / "out/apply_receipt.json"
         return p.returncode, p.stdout + p.stderr, json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """把一次真实判定打印成人能一眼看懂的终端画面。
 
 只读 run_case 的返回值与设计里的验证项名称，不参与任何判定；画面上的每个
@@ -20,7 +19,7 @@ def lines(result: dict, design, color: bool = True) -> list:
     c = (lambda code, text: f"{code}{text}{END}") if color else (lambda code, text: text)
     r, names = result["receipt"], {v.id: _short(v.name) for v in design.verifications}
     show = lambda ids: " · ".join(names.get(i, i) for i in ids)
-    out = [f"{c(DIM, '你说')}      {c(BOLD, result['utterance'])}"]
+    out = [f"{c(DIM, '原话' if 'heard' in result else '你说')}      {c(BOLD, result['utterance'])}"]
     intent = result.get("intent") or {}
     if intent.get("intent_type") == "INSUFFICIENT_EVIDENCE":
         out.append(f"{c(DIM, '模型听懂')}  信息不足，缺：{'、'.join(intent.get('missing_info', []))}")
@@ -29,7 +28,7 @@ def lines(result: dict, design, color: bool = True) -> list:
                          for t in intent.get("targets") or [] if isinstance(t, dict))
         src = result["mode"] + "".join(f" · {x}" for x in (
             result.get("model_version"), f"{result['elapsed_s']:.1f}s" if result.get("elapsed_s") else None) if x)
-        out.append(f"{c(DIM, '模型听懂')}  {got or '没有可执行的意图'}   {c(DIM, src)}")
+        out.append(f"{c(DIM, result.get('heard', '模型听懂'))}  {got or '没有可执行的意图'}   {c(DIM, src)}")
     blocked = (r.get("signoff_sheet") or {}).get("blocked_by") or []
     # 输出门写明了哪句话没看懂，先给人看这个；「熔断」「漏项」是它带出来的后果
     invalid = result.get("gate_errors") or [b["detail"] for b in blocked if b["constraint_id"] == "VALIDATION"]
@@ -37,6 +36,8 @@ def lines(result: dict, design, color: bool = True) -> list:
     if invalid:
         out.append(f"{c(DIM, '本地核对')}  {c(RED, '✗')} {invalid[0]}")
         out += [f"          {c(RED, '✗')} {x}" for x in invalid[1:3]]
+    elif "heard" in result:
+        out.append(f"{c(DIM, '本地核对')}  变更单通过校验 {c(GREEN, '✓')}")
     else:
         ok = c(GREEN, "✓")
         out.append(f"{c(DIM, '本地核对')}  位号在板上 {ok}  原值=现值 {ok}  新值出自原话 {ok}  没有漏项 {ok}")
@@ -49,7 +50,8 @@ def lines(result: dict, design, color: bool = True) -> list:
     elif r["impacted"] or r["retained"]:
         redo, done = c(RED, f"要重签 {len(r['pending_signoff'])}"), c(GREEN, f"已复验 {len(r['reverified'])}")
         out.append(f"{c(DIM, '旧结论')}    共 {total} 条：{redo} ｜ {done} ｜ "
-                   f"未判定 {len(r['model_outside'])} ｜ 沿用 {len(r['retained'])}")
+                   f"未判定 {len(r['model_outside'])} ｜ 沿用 {len(r['retained'])}"
+                   + (f" ｜ 人工豁免 {len(r['waived'])}" if r["waived"] else ""))
         if r["pending_signoff"]:
             out.append(f"  {c(RED, '要重签')}  {show(r['pending_signoff'])}")
         for i in r["reverified"]:
@@ -58,8 +60,8 @@ def lines(result: dict, design, color: bool = True) -> list:
             out.append(f"  {c(GOLD, '未判定')}  {show(r['model_outside'])}   {c(DIM, '走得到但没复算')}")
         for i in r["retained"]:
             out.append(f"  沿用    {names.get(i, i)}   {c(DIM, basis.get(i, '').removeprefix('沿用：'))}")
-    ready = r["status"] == "READY"
-    out.append(f"{c(DIM, '回执')}      {c(GREEN if ready else RED, 'READY' if ready else 'BLOCKED')}  "
+    verdict = {"READY": c(GREEN, "READY"), "READY_WITH_WAIVER": c(GOLD, "READY（有人工豁免）")}.get(r["status"], c(RED, "BLOCKED"))
+    out.append(f"{c(DIM, '回执')}      {verdict}  "
                f"{r['equation']}   哈希 {r['hash'][:12]}   投板闸门 {c(GOLD, r['fab_gate'])}")
     if result.get("replacements"):
         out.append(f"{c(DIM, '换料清单')}  " + "   ".join(f"{k} → {v}" for k, v in result["replacements"].items()))

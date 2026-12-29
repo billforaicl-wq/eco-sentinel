@@ -4,7 +4,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tools"))
-import demo_live, eda_spotlight, term_view
+import demo_live, eda_spotlight
+from eco_sentinel import term_view
 from eco_sentinel.cli import run_case
 from eco_sentinel.engine import Sentinel
 from eco_sentinel.graph import GLOBAL_NETS

@@ -49,12 +49,12 @@ from eco_sentinel.adapters import (Classification, ModelAdapter,
                                    decode_part_capacitance_nf, decode_part_resistance,
                                    decode_part_voltage, part_family,
                                    run_with_repair)
+from eco_sentinel import term_view
 from eco_sentinel.engine import Sentinel, _parse_quantity
 from eco_sentinel.io import load_design
 from eco_sentinel.model import Change, ChangeOrder
 from run_model_ledger import build_prompt, call_google, extract_json
 import eda_apply
-import term_view
 
 DESIGN_CASE = "case6_real_rev3_reverify"  # rev3-4layer 真实工程设计
 PROJECT_COPY = "/tmp/eco-demo/rev3-copy.eprj3"  # 英文路径占位，实跑换副本路径
@@ -81,7 +81,7 @@ def _live_call(prompt: str) -> tuple[str, dict, str]:
     if CONNECTOR_HELPER.exists():
         proc = subprocess.run(
             [sys.executable, str(CONNECTOR_HELPER), "generate", MODEL],
-            input=prompt, capture_output=True, text=True, timeout=180)
+            input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=180)
         if proc.returncode != 0:
             raise ModelUnavailable(
                 f"Gemini 连接器调用失败（exit {proc.returncode}）: "
