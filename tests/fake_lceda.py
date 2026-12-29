@@ -6,7 +6,7 @@
 FAKE_BOARD 指向另一份导出时，桩里装的就是那块板。
 故障由环境变量 FAKE_FAULT 注入。真机行为以 Mac 实跑为准。
 """
-import copy, json, os, pathlib, sys
+import copy, hashlib, json, os, pathlib, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.stdout.reconfigure(encoding="utf-8")  # 真的 lceda-pro 输出 UTF-8，Windows 上也一样
@@ -46,8 +46,25 @@ def reply(value, ok=True, code=0):
     print(json.dumps({"ok": ok, "value": value}, ensure_ascii=False)); sys.exit(code)
 
 
+def write_file(parts):
+    """存盘：换过料的件在工程文件里换成新料号，其余一个字不动。"""
+    pcb = next((pathlib.Path(st["path"]).parent / "pcb").glob("*.epcb2"))
+    text = pcb.read_text(encoding="utf-8")
+    for ref, part in parts.items():
+        text += (f'{{"type":"ATTR","id":"{ref}-d"}}||{{"parentId":"{ref}","key":"Designator","value":"{ref}"}}|\n'
+                 f'{{"type":"COMPONENT","id":"{ref}"}}||{{"attrs":{{"DeviceName":"{part}"}}}}|\n')
+    if fault == "copper":
+        text = text.replace('"endX":10', '"endX":99')
+    pcb.write_text(text, encoding="utf-8")
+
+
 if a[0] == "open":
-    st["live"] = copy.deepcopy(st["disk"]); reply({"sessionId": "S1", "path": a[2]})
+    st["live"] = copy.deepcopy(st["disk"]); st["path"] = a[2]
+    if st["live"]["netlist"]:  # 真机的导出里，每份副本有自己的工程编号
+        st["live"]["netlist"] = json.dumps({**json.loads(st["live"]["netlist"]), "projectId": hashlib.sha256(a[2].encode()).hexdigest()}, ensure_ascii=False)
+    reply({"sessionId": "S1", "path": a[2]})
+if a[:2] == ["session", "list"]:
+    reply([{"sessionId": "S1", "status": "alive", "path": os.environ.get("FAKE_OPENED") or None}])
 if a[:2] == ["session", "close"]:
     reply({"status": "closed"})
 step = pathlib.Path(a[a.index("--code-file") + 1]).stem
@@ -70,6 +87,8 @@ if step == "import_changes":
     if fault == "lost_u6":
         del live["comps"]["U6"]
     live["drc"] = {"state": "passed", "total": 0, "violations": []}
+if step == "save" and fault not in ("not_saved", "wrote_elsewhere"):
+    write_file(plan["replacements"] or {"U6": "二维码"})
 if step == "save" and fault != "not_saved":
     st["disk"] = copy.deepcopy(live)
 reply(True)

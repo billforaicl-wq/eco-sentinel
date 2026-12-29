@@ -6,10 +6,21 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from .speech import unread_lead
 
 RED, GREEN, GOLD, DIM, BOLD, END = "\033[31m", "\033[32m", "\033[33m", "\033[2m", "\033[1m", "\033[0m"
+
+
+def plain(x):
+    """换行、终端隐藏码、双向控制符写成看得见的转义：一句话或一个模型回答不许把屏幕改成别的样子。"""
+    if isinstance(x, str):
+        return "".join(ch if ch.isprintable() or unicodedata.category(ch) == "Zs"
+                       else ch.encode("unicode_escape").decode() for ch in x)
+    if isinstance(x, dict):
+        return {plain(k): plain(v) for k, v in x.items()}
+    return [plain(v) for v in x] if isinstance(x, (list, tuple)) else x
 
 
 def _short(name: str) -> str:
@@ -19,7 +30,8 @@ def _short(name: str) -> str:
 
 def lines(result: dict, design, color: bool = True) -> list:
     c = (lambda code, text: f"{code}{text}{END}") if color else (lambda code, text: text)
-    r, names = result["receipt"], {v.id: _short(v.name) for v in design.verifications}
+    result = plain(result)
+    r, names = result["receipt"], {v.id: _short(plain(v.name)) for v in design.verifications}
     show = lambda ids: " · ".join(names.get(i, i) for i in ids)
     out = [f"{c(DIM, '原话' if 'heard' in result else '你说')}      {c(BOLD, result['utterance'])}"]
     intent = result["intent"] if isinstance(result.get("intent"), dict) else {}  # 模型可能吐出列表或一段话

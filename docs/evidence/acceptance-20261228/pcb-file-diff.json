@@ -1,0 +1,116 @@
+{
+ "run1": {
+  "project_tree_sha256": [
+   "fa8f3352d181bbf204d641bc79e826e6dc889fad212485223f8f45371e1e9d4d",
+   "37927dad1688bb006a99d36576d324f94dabdfe66b60ff8bceea84a48e1ccd8f"
+  ],
+  "allowed": [
+   "R3",
+   "R4",
+   "U6"
+  ],
+  "ok": true,
+  "compared": true,
+  "records": [5496, 5496],
+  "changed": 16,
+  "changed_on": {
+   "R3": 6,
+   "R4": 6,
+   "U6": 4
+  },
+  "problems": [],
+  "silkscreen": [
+   "R3 R4 的位号文字对齐点变了",
+   "U6 的位号文字从隐藏变成显示"
+  ],
+  "kinds_columns": [
+   "改前条数",
+   "改后条数",
+   "只在改前",
+   "只在改后"
+  ],
+  "kinds": {
+   "ACTIVE_LAYER": [1, 1, 0, 0],
+   "ATTR": [1158, 1158, 9, 9],
+   "CANVAS": [1, 1, 0, 0],
+   "COMPONENT": [295, 295, 3, 3],
+   "D3_ATTRIBUTE": [1, 1, 0, 0],
+   "FILL": [153, 153, 0, 0],
+   "LAYER": [62, 62, 0, 0],
+   "LAYER_PHYS": [9, 9, 0, 0],
+   "LINE": [2475, 2475, 0, 0],
+   "META": [1, 1, 0, 0],
+   "NET": [75, 75, 0, 0],
+   "PAD_NET": [719, 719, 4, 4],
+   "PANELIZE": [1, 1, 0, 0],
+   "POLY": [5, 5, 0, 0],
+   "POUR": [4, 4, 0, 0],
+   "POURED": [18, 18, 0, 0],
+   "PREFERENCE": [1, 1, 0, 0],
+   "PRIMITIVE": [53, 53, 0, 0],
+   "REGION": [4, 4, 0, 0],
+   "RULE": [16, 16, 0, 0],
+   "RULE_TEMPLATE": [1, 1, 0, 0],
+   "SILK_OPTS": [2, 2, 0, 0],
+   "STRING": [61, 61, 0, 0],
+   "VIA": [380, 380, 0, 0]
+  }
+ },
+ "run2": {
+  "project_tree_sha256": [
+   "fa8f3352d181bbf204d641bc79e826e6dc889fad212485223f8f45371e1e9d4d",
+   "33e2fa85fad88b1789ae81d1cfbb50b94f983e356ef75148988a4942a3f6670a"
+  ],
+  "allowed": [
+   "R3",
+   "R4",
+   "U6"
+  ],
+  "ok": true,
+  "compared": true,
+  "records": [5496, 5496],
+  "changed": 16,
+  "changed_on": {
+   "R3": 6,
+   "R4": 6,
+   "U6": 4
+  },
+  "problems": [],
+  "silkscreen": [
+   "R3 R4 的位号文字对齐点变了",
+   "U6 的位号文字从隐藏变成显示"
+  ],
+  "kinds_columns": [
+   "改前条数",
+   "改后条数",
+   "只在改前",
+   "只在改后"
+  ],
+  "kinds": {
+   "ACTIVE_LAYER": [1, 1, 0, 0],
+   "ATTR": [1158, 1158, 9, 9],
+   "CANVAS": [1, 1, 0, 0],
+   "COMPONENT": [295, 295, 3, 3],
+   "D3_ATTRIBUTE": [1, 1, 0, 0],
+   "FILL": [153, 153, 0, 0],
+   "LAYER": [62, 62, 0, 0],
+   "LAYER_PHYS": [9, 9, 0, 0],
+   "LINE": [2475, 2475, 0, 0],
+   "META": [1, 1, 0, 0],
+   "NET": [75, 75, 0, 0],
+   "PAD_NET": [719, 719, 4, 4],
+   "PANELIZE": [1, 1, 0, 0],
+   "POLY": [5, 5, 0, 0],
+   "POUR": [4, 4, 0, 0],
+   "POURED": [18, 18, 0, 0],
+   "PREFERENCE": [1, 1, 0, 0],
+   "PRIMITIVE": [53, 53, 0, 0],
+   "REGION": [4, 4, 0, 0],
+   "RULE": [16, 16, 0, 0],
+   "RULE_TEMPLATE": [1, 1, 0, 0],
+   "SILK_OPTS": [2, 2, 0, 0],
+   "STRING": [61, 61, 0, 0],
+   "VIA": [380, 380, 0, 0]
+  }
+ }
+}

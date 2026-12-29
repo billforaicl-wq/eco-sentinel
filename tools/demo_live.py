@@ -52,6 +52,7 @@ from eco_sentinel.adapters import (Classification, ModelAdapter,
                                    decode_part_voltage, part_family,
                                    run_with_repair, standard_value)
 from eco_sentinel import term_view
+from eda_gate import ledger_edits
 from eco_sentinel.engine import Sentinel, _parse_quantity
 from eco_sentinel.io import load_design
 from eco_sentinel.model import Change, ChangeOrder
@@ -304,7 +305,10 @@ def main() -> int:
     if args.emit and not (args.say or args.only):
         ap.error("--emit 一次只交接一张回执，请配 --say 或 --only")
 
-    design = load_design(args.design or ROOT / "tests" / "cases" / DESIGN_CASE / "design.json")
+    design_path = Path(args.design or ROOT / "tests" / "cases" / DESIGN_CASE / "design.json")
+    design, (_, edits) = load_design(design_path), ledger_edits(design_path)
+    if edits:
+        print(f"注意：账本和版本库里上次提交的不一样（{'、'.join(edits[:5])}），下面按改过的账本算\n")
     cases = [c for c in DEMO_CASES if not args.only or c["id"] == args.only]
     if args.say:
         cases = [{"id": "SAY", "utterance": args.say, "expect": ""}]

@@ -108,6 +108,8 @@ def plan_from_receipt(project_copy: str, receipt: dict, order: dict,
     （改单即拒）；order 只许有 part_replace 条目，非空。传入 design 时现场
     重算结论（eda_gate.recheck_receipt），不信回执自报的 READY。
     任一不过抛 ValueError，不生成计划、不落板。"""
+    if not isinstance(receipt, dict) or not isinstance(order, dict):
+        raise ValueError("回执或变更单不是一个字典，拒绝落板")
     if receipt.get("status") != "READY" or not receipt.get("applied"):
         raise ValueError(f"回执非 READY/applied（{receipt.get('status')}），拒绝落板")
     if expected_design_snapshot_hash and receipt.get("design_snapshot_hash") != expected_design_snapshot_hash:
@@ -241,8 +243,7 @@ WAIT_LIST_JS = (
     " throw new Error(what + ' 列表为空（工程未就绪）'); }\n")
 
 
-def build_js_steps(plan: ApplyPlan, project_id: str = "", backup: dict | None = None,
-                   schematic_has_pcb_only: bool = False) -> list[dict]:
+def build_js_steps(plan: ApplyPlan, backup: dict | None = None, schematic_has_pcb_only: bool = False) -> list[dict]:
     """生成有序步骤；每步 JS 经 `lceda-pro invoke --session <SID> --code-file` 执行。
 
     写法只用真机已验证接口（B0/B1 连跑两次 + 写探针 wp4，2026-12-22）：
@@ -257,11 +258,10 @@ def build_js_steps(plan: ApplyPlan, project_id: str = "", backup: dict | None = 
     repl = json.dumps(plan.replacements)
     sch, page = (json.dumps(x, ensure_ascii=False) for x in plan.sheet)
     header = (
-        f"const PROJECT_ID_INPUT = {json.dumps(project_id)};\n"
         f"const BACKUP = {json.dumps(backup or {}, ensure_ascii=False)};\n"
         + WAIT_LIST_JS +
         "const __pcbs = await __list(() => eda.dmt_Pcb.getAllPcbsInfo(), 'PCB');\n"
-        "const projectId = PROJECT_ID_INPUT || __pcbs[0].parentProjectUuid;\n"
+        "const projectId = __pcbs[0].parentProjectUuid;\n"
         "const __pages = await __list(() => eda.dmt_Schematic.getAllSchematicPagesInfo(), '原理图');\n"
         "async function __openSch() { const t = await eda.dmt_EditorControl.openDocument(__pages[0].uuid);"
         " await eda.dmt_EditorControl.waitForDocumentReady(t); return t; }\n"

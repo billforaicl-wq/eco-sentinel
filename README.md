@@ -45,7 +45,7 @@ cd eco-sentinel
 | 想验什么 | 命令 |
 |---|---|
 | 上面那颗电容的判定 | `python3 -m eco_sentinel.cli run-case tests/cases/case7_real_rev3_chain_lock --brief` |
-| 真机换料前后零差异 | `python3 tools/eda_gate.py docs/evidence/acceptance-20261228` |
+| 真机换料前后，清单外的器件、接线、走线零差异 | `python3 tools/eda_gate.py docs/evidence/acceptance-20261228` |
 | 一句话进、回执出（重放留档的模型输出，画面标 REPLAY） | `python3 tools/demo_live.py --replay docs/demo-replay-rev3.json` |
 | 全部测试，并生成可视化回执 `report.html`（十几秒） | `bash reproduce.sh` |
 
