@@ -28,6 +28,14 @@ def _short(name: str) -> str:
     return re.split(r"[（(]", name, maxsplit=1)[0].strip()
 
 
+def _brief(text: str) -> str:
+    """一长串网名只留前三个：「COL0、COL1、…共 24 个」。全名在回执里。"""
+    def cut(m):
+        names = m.group(0).split("、")
+        return f"{'、'.join(names[:3])} 等 {len(names)} 个"
+    return re.sub(r"[^\s、，]+(?:、[^\s、，]+){4,}", cut, text)
+
+
 def lines(result: dict, design, color: bool = True) -> list:
     c = (lambda code, text: f"{code}{text}{END}") if color else (lambda code, text: text)
     result = plain(result)
@@ -61,31 +69,43 @@ def lines(result: dict, design, color: bool = True) -> list:
             out.append(f"{c(DIM, '没核的话')}  {c(GOLD, ' ｜ '.join(lead))}   {c(DIM, '只当理由听，落板前请人看一眼')}")
     for b in locks:
         out.append(f"{c(DIM, '触到的锁')}  {c(RED, b['constraint_id'])}  {_short(b['description'])}")
+    if not invalid and not locks:  # 没有锁、变更单也合法，还是没放行：原因在这里
+        stuck = not r["status"].startswith("READY")
+        for i, w in enumerate(r.get("warnings") or []):
+            label = ("停手原因" if stuck else "请先看  ") if i == 0 else " " * 8
+            out.append(f"{c(DIM, label)}  {c(RED if stuck else GOLD, w)}")
     total = len(design.verifications)
     basis = r.get("coverage_basis") or {}
-    if not r["impacted"] and r["model_outside"]:
+    if not r["impacted"] and r["model_outside"] and not r["retained"]:
         out.append(f"{c(DIM, '旧结论')}    共 {total} 条，影响面没有计算，一条都不能算沿用")
     elif r["impacted"] or r["retained"]:
         redo, done = c(RED, f"要重签 {len(r['pending_signoff'])}"), c(GREEN, f"已复验 {len(r['reverified'])}")
         out.append(f"{c(DIM, '旧结论')}    共 {total} 条：{redo} ｜ {done} ｜ "
                    f"未判定 {len(r['model_outside'])} ｜ 沿用 {len(r['retained'])}"
                    + (f" ｜ 人工豁免 {len(r['waived'])}" if r["waived"] else ""))
-        if r["pending_signoff"]:
-            out.append(f"  {c(RED, '要重签')}  {show(r['pending_signoff'])}")
+        read = r.get("reverify_details") or {}
+        if rest := [i for i in r["pending_signoff"] if not read.get(i)]:
+            out.append(f"  {c(RED, '要重签')}  {show(rest)}")
+        for i in r["pending_signoff"]:
+            if read.get(i):
+                out.append(f"  {c(RED, '要重签')}  {names.get(i, i)}   没过：{read[i]}")
         for i in r["reverified"]:
             out.append(f"  {c(GREEN, '已复验')}  {names.get(i, i)}   {c(DIM, r['reverify_details'].get(i, ''))}")
         unknown = [i for i in r["model_outside"] if "账本" in basis.get(i, "")]
         if near := [i for i in r["model_outside"] if i not in unknown]:
             out.append(f"  {c(GOLD, '未判定')}  {show(near)}   {c(DIM, '走得到但没复算')}")
         for i in unknown:
-            out.append(f"  {c(GOLD, '未判定')}  {names.get(i, i)}   {c(DIM, basis[i].removeprefix('未判定：'))}")
+            out.append(f"  {c(GOLD, '未判定')}  {names.get(i, i)}   {c(DIM, _brief(basis[i].removeprefix('未判定：')))}")
         for i in r["retained"]:
-            out.append(f"  沿用    {names.get(i, i)}   {c(DIM, basis.get(i, '').removeprefix('沿用：'))}")
+            out.append(f"  沿用    {names.get(i, i)}   {c(DIM, _brief(basis.get(i, '').removeprefix('沿用：')))}")
     verdict = {"READY": c(GREEN, "READY"), "READY_WITH_WAIVER": c(GOLD, "READY（有人工豁免）")}.get(r["status"], c(RED, "BLOCKED"))
     out.append(f"{c(DIM, '回执')}      {verdict}  "
                f"{r['equation']}   哈希 {r['hash'][:12]}   投板闸门 {c(GOLD, r['fab_gate'])}")
     if result.get("replacements"):
         out.append(f"{c(DIM, '换料清单')}  " + "   ".join(f"{k} → {v}" for k, v in result["replacements"].items()))
     else:
-        out.append(f"{c(DIM, '换料清单')}  没有。{'工程没有被改动' if not r['applied'] else ''}")
+        only_value = r["status"] == "READY" and any(
+            ch.get("type") != "part_replace" for ch in (result.get("order") or {}).get("changes") or [])
+        out.append(f"{c(DIM, '换料清单')}  没有。" + (
+            "工程没有被改动" if not r["applied"] else "只核了数值，新料号推不出来，落板前要在变更单里写明" if only_value else ""))
     return out

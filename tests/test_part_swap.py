@@ -52,7 +52,7 @@ class AnotherPartNumber(unittest.TestCase):
     def test_declared_fit_still_needs_a_check_that_reads_it(self):
         r = by_hand("把Y1换成X322516MLB4SI", "Y1", "X322516MLB4SI", pin_compatible=True)
         self.assertEqual(r.status, "PENDING_SIGNOFF")  # 负载电容那条只读 C7、C8，没读过晶振
-        self.assertIn("Y1 换料但无受影响检查直接引用该器件", " ".join(r.warnings))
+        self.assertIn("Y1 换了料，没有一条检查直接读过这颗", " ".join(r.warnings))
         r = by_hand("把U4换成AMS1117-3.3", "U4", "AMS1117-3.3", pin_compatible=True, voltage_v=3.3)
         self.assertEqual(r.status, "READY"); self.assertIn("引脚兼容只有变更单自报", " ".join(r.warnings))
 
@@ -117,7 +117,7 @@ class OldValue(unittest.TestCase):
     def test_value_written_in_the_part_number_counts(self):
         r = value("把C14从4.7uF换成10uF", ("C14", "4.7uF", "10uF"))  # 账本没登记 C14 的容值，料号 CL10A475 写着 4.7uF
         self.assertEqual((r["status"], r["receipt"]["signoff_sheet"]), ("PENDING_SIGNOFF", None))
-        self.assertIn("C14 换料但无受影响检查直接引用该器件", " ".join(r["receipt"]["warnings"]))
+        self.assertIn("C14 换了料，没有一条检查直接读过这颗", " ".join(r["receipt"]["warnings"]))
         r = value("把C14从4.7uF换成1uF", ("C14", "4.7uF", "1uF"))
         self.assertIn("C-PWR-3V3", [b["constraint_id"] for b in r["receipt"]["signoff_sheet"]["blocked_by"]])
         r = value("把Y1从1kΩ换成2kΩ", ("Y1", "1kΩ", "2kΩ"))

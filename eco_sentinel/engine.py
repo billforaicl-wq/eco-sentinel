@@ -207,7 +207,7 @@ def _intent_errors(design: Design, order: ChangeOrder) -> list:
     missing_desc = sorted(mentioned - change_refs)
     if missing_desc:
         errors.append(
-            f"变更描述提及位号 {missing_desc} 未出现在变更条目中"
+            f"变更描述提及位号 {'、'.join(missing_desc)} 未出现在变更条目中"
             "（描述与条目不一致，疑似漏项），拒绝执行待签核")
     if order.intent_gate_status == "SCHEMA_REJECTED":
         errors.append("模型意图输出门熔断（SCHEMA_REJECTED），转人工待签核")
@@ -235,8 +235,8 @@ def _intent_errors(design: Design, order: ChangeOrder) -> list:
     target_refs = {t["refdes"] for t in targets}
     if target_refs != change_refs:
         errors.append(
-            f"模型意图 targets {sorted(target_refs)} 与变更条目位号 "
-            f"{sorted(change_refs)} 不一致（漏项/多项），拒绝执行待签核")
+            f"模型意图里的位号 {'、'.join(sorted(target_refs)) or '（空）'} 与变更条目的 "
+            f"{'、'.join(sorted(change_refs)) or '（空）'} 不一致（漏项/多项），拒绝执行待签核")
         return errors
     # 四道不依赖模型的核对（Claude 第二轮①）：意图与变更单同源时
     # 互相对账必然一致，必须拿原文与工程现值当第三方证据。
@@ -310,7 +310,7 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
     errors: list[str] = []
     errors.extend(validate_constraint_ledger(design))
     if order.extra_keys:
-        errors.append(f"变更单含未知字段 {order.extra_keys}（白名单拒绝），拒绝执行")
+        errors.append(f"变更单含未知字段 {'、'.join(order.extra_keys)}（白名单拒绝），拒绝执行")
     errors.extend(_intent_errors(design, order))
     if not order.changes:
         errors.append("空变更单：无任何变更条目，拒绝执行")
@@ -343,7 +343,7 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
     for ch in order.changes:
         if ch.extra_keys:
             errors.append(
-                f"{ch.ref} {ch.type} 含白名单外字段 {ch.extra_keys}"
+                f"{ch.ref} {ch.type} 含白名单外字段 {'、'.join(ch.extra_keys)}"
                 "（夹带或键名写错，不静默丢弃），拒绝执行")
         if ch.new_cost is not None:
             if isinstance(ch.new_cost, bool) or not isinstance(ch.new_cost, (int, float)) \
@@ -368,7 +368,7 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
             if ch.param:
                 if ch.param not in comp.params:
                     errors.append(
-                        f"{ch.ref} 无参数 {ch.param!r}（现有 {sorted(comp.params)}），参数名疑似写错，拒绝执行"
+                        f"{ch.ref} 无参数 {ch.param!r}（现有 {'、'.join(sorted(comp.params)) or '一个都没有'}），参数名疑似写错，拒绝执行"
                     )
                 elif ch.new is None:
                     errors.append(f"{ch.ref}.{ch.param} 未给出新值，拒绝执行")
@@ -423,7 +423,7 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
                         errors.append(
                             f"{ch.ref} 换料 {ch.new_part} 料号解码电压 {decoded_v}V "
                             f"与自报 {val}V 冲突（参数自证），拒绝执行待签核")
-            elif crit.get(ch.ref, set()) & _VOLTAGE_PARAMS and ch.new_part != comp.part:
+            elif ch.new_part and crit.get(ch.ref, set()) & _VOLTAGE_PARAMS and ch.new_part != comp.part:
                 errors.append(
                     f"{ch.ref} 换料 {ch.new_part} 料号解码表查不到输出电压"
                     "（关键参数无独立证据），拒绝执行待签核")
@@ -442,7 +442,7 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
                     errors.append(
                         f"{ch.ref} 换料 {ch.new_part} 料号解码阻值 {decoded_r:g}Ω "
                         f"与自报 {val:g}Ω 冲突（参数自证），拒绝执行待签核")
-            elif "resistance_ohm" in crit.get(ch.ref, set()) and ch.new_part != comp.part:
+            elif ch.new_part and "resistance_ohm" in crit.get(ch.ref, set()) and ch.new_part != comp.part:
                 errors.append(
                     f"{ch.ref} 换料 {ch.new_part} 料号解码表查不到阻值"
                     "（关键参数无独立证据，编造/未知料号不放行），拒绝执行待签核")
@@ -462,11 +462,11 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
                     "（关键参数无独立证据），拒绝执行待签核")
             # 未知功能族 + 申报数值关键参数 + 无任何解码证据 = 自证
             crit_numeric = {k for k in crit.get(ch.ref, set()) if k != "pin_compatible"}
-            if (fam_new is None and crit_numeric and ch.new_part != comp.part
+            if (ch.new_part and fam_new is None and crit_numeric and ch.new_part != comp.part
                     and decoded_v is None and decoded_r is None):
                 errors.append(
                     f"{ch.ref} 换料 {ch.new_part} 功能族未知且关键参数 "
-                    f"{sorted(crit_numeric)} 无料号解码证据（参数自证），拒绝执行待签核")
+                    f"{'、'.join(sorted(crit_numeric))} 无料号解码证据（参数自证），拒绝执行待签核")
         elif ch.type == "net_change":
             if not ch.new_params:
                 errors.append(f"{ch.ref} net_change 未给出任何参数变更，拒绝执行")
@@ -521,20 +521,19 @@ def _uncovered_changes(design: Design, order: ChangeOrder, impacted: list, waive
         if ch.type == "param_change" and ch.param:
             if comp.params.get(ch.param) != ch.new and (ch.ref, ch.param) not in covered:
                 uncovered.append(
-                    f"覆盖闸：{ch.ref}.{ch.param} 被改但无受影响检查直接引用该参数"
-                    "（改 A 读 B 不算复验证据），待签核")
+                    f"{ch.ref}.{ch.param} 改了，没有一条检查直接读它（改 A 读 B 不算复验），没有依据放行，待签核")
         elif ch.type == "net_change":
             for key in ch.new_params:
                 if comp.params.get(key) != ch.new_params[key] and (ch.ref, key) not in covered:
                     uncovered.append(
-                        f"覆盖闸：{ch.ref}.{key} 被改但无受影响检查直接引用，待签核")
+                        f"{ch.ref}.{key} 改了，没有一条检查直接读它，没有依据放行，待签核")
         elif ch.type == "part_replace":
             if ch.ref not in covered_refs:
                 uncovered.append(
-                    f"覆盖闸：{ch.ref} 换料但无受影响检查直接引用该器件，待签核")
+                    f"{ch.ref} 换了料，没有一条检查直接读过这颗，没有依据放行，待签核")
         if ch.new_cost is not None and ch.new_cost != comp.cost and not has_bom:
             uncovered.append(
-                f"覆盖闸：{ch.ref} 成本变化但无 BOM 成本检查受影响，待签核")
+                f"{ch.ref} 成本变了，没有 BOM 成本检查受影响，待签核")
     return uncovered
 
 
@@ -694,8 +693,7 @@ class Sentinel:
         if not impacted:
             # 零证据（P0-8）：影响 0 项不得 PASS，方程 0=0+0+0 不是证据
             status = "NO_EVIDENCE"
-            warnings.append("零证据：本次改版影响 0 项验证结论，无复验读数，"
-                            "不得 PASS，待人工确认影响面")
+            warnings.append("这次改动一条旧结论都没碰到，拿不出复验读数，不能当通过，待人工确认影响面")
         elif pending or uncovered:
             status = "PENDING_SIGNOFF"
         elif waived:
