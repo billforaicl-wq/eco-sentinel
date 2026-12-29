@@ -1,6 +1,6 @@
 # 多模型验证台账
 
-**当前状态（2026-12-29）：当前版本还没有一家跑满 12 题，可申报 0 家。** 最终版本打标签后统一重跑，
+**当前状态（2026-12-30）：当前版本还没有一家跑满 12 题，可申报 0 家。** 最终版本打标签后统一重跑，
 跑完一家填一家。随时自查：
 
 ```bash
@@ -13,38 +13,64 @@ python3 tools/run_model_ledger.py --summary
 
 ## 怎么算一家
 
-- 同一提交、同一组 12 题、同一提示词、temperature=0。引擎、运行器或题目改过，旧成绩自动不算当前版本。
-- 按**模型厂商**计，不按平台计：同一家的模型从两个平台调用，只算一家。
+- 同一提交、同一组 12 题、同一提示词、temperature=0（有的模型只收自己的固定温度，那次调用不带这个参数，留档里写明）。
+  引擎、运行器或题目改过，旧成绩自动不算当前版本；只加留档、改文档不影响。
+- 按**模型厂商**计，不按平台计：同一家的模型从两个平台调用，只算一家。厂商由型号认出来（`hy4` 是腾讯混元，
+  `glm-5.4` 是智谱），不看手填的名字；认不出的、名字里同时带着两家的（蒸馏模型），成绩照列，不计入可申报。
 - 12 题跑满且全对才计入可申报；跑满没全对的照样列出，不计入。
 - 一题算对，要归类、位号、属性、新值、回执状态五样都对。量值按数值比（1uF = 1000nF）；换稳压器报料号且能解出目标电压的，与报电压同等。
 - 输出没过本地校验，把报错退给模型改，最多 2 次，再不过记 `SCHEMA_REJECTED`。不手工改模型输出。
-- 答错不重跑。限流停在半路的，用 `--resume` 接着跑没答过的题，答过的不动。
+- 答错不重跑：同一个型号在同一版代码上只有一份成绩，跑满过就不许再跑。限流、断线停在半路的，再跑一遍同一条命令，只问没答过的题；
+  断线前已经听到的回答记在留档的 `interrupted` 里。
+- `--summary` 不信留档里写的命中数：先核文件哈希，再拿原始输出用现在的代码重新判一遍，12 题不重不漏、全对，才算。
 - 费用按控制台账单如实填。
+
+这些防的是手误和记错账，不是防人造假：留档没有签名，能改仓库的人就能写一份。真伪以各平台控制台的调用记录为准，
+留档里的 `response_id` 可以拿去对。
 
 ## 怎么跑
 
 ```bash
-TOKENHUB_API_KEY=... python3 tools/run_model_ledger.py --vendor tencent --model hy3 --cost "¥0（免费额度）"
-# 表里没有的平台，只要是 OpenAI 兼容接口：
+ZHIPU_API_KEY=... python3 tools/run_model_ledger.py --vendor zhipu --model glm-4.7-flash --cost "¥0（免费模型）"
+TOKENHUB_API_KEY=... python3 tools/run_model_ledger.py --vendor tencent --model hy4 --free-quota-confirmed --cost "¥0（免费额度）"
+# 表里没有的平台，只要是 OpenAI 兼容接口（不在免费清单里，要写 --allow-paid）：
 XXX_API_KEY=... python3 tools/run_model_ledger.py --base-url https://接口地址/v1 --key-env XXX_API_KEY \
-  --maker 模型厂商 --platform 平台名 --model 具体版本 --cost "按账单填"
+  --platform 平台名 --model 具体版本 --allow-paid --cost "按账单填"
 ```
 
-| `--vendor` | 模型厂商 | 平台 | 环境变量 | 模型 | 免费情况（2026-12-29 读官方页，以官方页为准） |
-|---|---|---|---|---|---|
-| google | Google | Google AI Studio | GEMINI_API_KEY | gemini-3.5-flash-lite | [免费层](https://aistudio.google.com/docs/pricing) |
-| tencent | 腾讯混元 | 腾讯 TokenHub | TOKENHUB_API_KEY | hy3 | [每个模型 100 万 tokens，领取起一年；本期 12-31 截止领取](https://cloud.tencent.com/document/product/1823/130053) |
-| volcengine | 字节豆包 | 火山方舟 | ARK_API_KEY | 开通页给出的具体版本 | [注册送免费推理额度，用完调用失败](https://docs.volcengine.com/docs/82379/1399514)。先在控制台确认额度在账、开了用完即停，再设 `ECO_FREE_QUOTA_CONFIRMED=1`，不设就拒绝调用 |
-| spark | 讯飞星火 | 讯飞开放平台 | SPARK_API_KEY | lite | [Lite 支持免费使用](https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html) |
-| zhipu | 智谱 | 智谱开放平台 | ZHIPU_API_KEY | glm-4.7-flash | [官方列在免费模型目录](https://docs.bigmodel.cn/cn/guide/models/free/glm-4.7-flash)，额度未写明 |
-| deepseek | DeepSeek | DeepSeek 开放平台 | DEEPSEEK_API_KEY | deepseek-flash | [没有免费层](https://api-docs.deepseek.com/zh-cn/quick_start/pricing)，默认拒绝调用；愿意付费设 `ECO_ALLOW_PAID=1` |
-| aliyun | 阿里云通义 | 阿里云百炼 | DASHSCOPE_API_KEY | 表内免费额度模型 | 本账号额度 2026-12-16 已用完 |
+**会不会花钱**：官方页写明免费的型号，直接跑。按账号送额度的平台，程序看不见你的额度，不加开关一次请求也不发：
+先到控制台看过这个型号的额度还有、后付费没开，再加 `--free-quota-confirmed`。要付钱的加 `--allow-paid`。
+两个开关写在命令上，只管这一条命令里的这一个型号。环境变量 `ECO_ALLOW_PAID`、`ECO_FREE_QUOTA_CONFIRMED` 已经不用了。
 
-原始输出、每轮修复、Token、耗时和回执都写进 `docs/model-runs/`，Key 不写。
+| `--vendor` | 平台 | 环境变量 | 型号 | 开关 | 跑之前要做的事（2026-12-29 读官方页，以官方页为准） |
+|---|---|---|---|---|---|
+| google | Google AI Studio | GEMINI_API_KEY | gemini-3.5-flash-lite | 不用 | [有免费层](https://aistudio.google.com/docs/pricing)，只对没开结算的项目免费；开了结算的项目按量收费 |
+| zhipu | 智谱开放平台 | ZHIPU_API_KEY | glm-4.7-flash | 不用 | [官方列在免费模型里](https://docs.bigmodel.cn/cn/guide/models/free/glm-4.7-flash)。名字差一个字母的 glm-4.7-flashx 收费 |
+| spark | 讯飞开放平台 | SPARK_API_KEY | lite | 不用 | [Lite 免费](https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html)，要先在产品页领取。Key 填 Lite 版自己的 APIPassword，别的版本的不通用 |
+| tencent | 腾讯 TokenHub | TOKENHUB_API_KEY | 见下表 | `--free-quota-confirmed` | [每个语言模型 100 万 tokens，领取起一年；本期 2026-12-31 截止领取](https://cloud.tencent.com/document/product/1823/130053)。在模型广场把要用的型号勾上；不开后付费，用完自动停 |
+| volcengine | 火山方舟 | ARK_API_KEY | doubao-seed-2-1-lite-260915 | `--free-quota-confirmed` | [注册送免费推理额度，按型号分开算](https://docs.volcengine.com/docs/82379/1399514)，用完报错；开通付费以后按量扣钱 |
+| aliyun | 阿里云百炼 | DASHSCOPE_API_KEY | qwen3.8-flash | `--free-quota-confirmed` | 新人额度按型号分开算、90 天有效，默认用完就转按量付费：先打开「免费额度用完即停」。`qwen-plus-character` 的额度 2026-12-16 已用完 |
+| deepseek | DeepSeek 开放平台 | DEEPSEEK_API_KEY | deepseek-flash | `--allow-paid` | [没有免费层](https://api-docs.deepseek.com/zh-cn/quick_start/pricing)，要先充值 |
+
+腾讯 TokenHub 一把 Key 能调七家的模型（[官方型号表](https://cloud.tencent.com/document/product/1823/130051)，2026-12-29）。选带日期的版本，别选会变的别名：
+
+| 模型厂商 | `--model` |
+|---|---|
+| 腾讯混元 | hy4，或 hy3 |
+| DeepSeek | deepseek-v4.1-flash-1214，或 deepseek-v4-pro-0813 |
+| 智谱 | glm-5.4，或 glm-5.3-flash |
+| 月之暗面 Kimi | kimi-k3.1-pro，或 kimi-k3.2-flash |
+| MiniMax | minimax-m4，或 minimax-m3.1-flash |
+| 小米 MiMo | mimo-v2.6-pro，或 mimo-v2.6-flash |
+| 阶跃星辰 | step-5 |
+
+原始输出、每轮修复、Token、耗时、接口回的编号和回执都写进 `docs/model-runs/`，Key 不写。
 
 ## 测试样例与预期结果（冻结集 v2，12 题，2026-12-16）
 
-样例集 `docs/model-cases-12.json`（集哈希 eee943eb…）：C1–C4 与
+样例集 `docs/model-cases-12.json`，集哈希 `eee943eb305960d1698580fa6a2b6134a7ecb2076be672a22f1d1765442be260`：
+去掉 `set_sha256` 字段，其余按 `json.dumps(…, ensure_ascii=False, sort_keys=True)` 算 SHA-256。运行器每次先核，对不上就不跑。
+C1–C4 与
 v0.1.0 固定集逐字一致，新增口语/隐蔽触锁（C5–C7）、多步复合
 （C8）、信息不足应拒答（C9–C10）、否定干扰/越界强改（C11–C12）。
 预期归类先于实测冻结，FAIL 如实记不重跑凑 PASS。

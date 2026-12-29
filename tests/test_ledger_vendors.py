@@ -26,11 +26,12 @@ class Vendors(unittest.TestCase):
     def test_any_openai_compatible_vendor_runs_the_same_twelve(self):
         seen = []
 
-        def post(url, payload, headers, timeout=120):
+        def post(url, payload, headers):
             seen.append((url, payload, headers))
             return {"model": "hy3-20261215", "choices": [{"message": {
                 "content": "<think>{先想想}</think>" + answer(payload["messages"][0]["content"])}}], "usage": {"prompt_tokens": 1}}
-        with patch.object(L, "http_post_json", post), patch.dict(os.environ, {"TOKENHUB_API_KEY": "sk-secret"}):
+        with patch.object(L, "http_post_json", post), patch.dict(os.environ, {"TOKENHUB_API_KEY": "sk-secret"}), \
+                patch.dict(L.ALLOWED, {("tencent", "hy3"): "看过额度"}):
             a = self.run_vendor("tencent", "hy3", cost="¥0（免费额度）")
         self.assertEqual((a["hits"], a["complete"], a["vendor"], a["platform"]), (12, True, "腾讯混元", "腾讯 TokenHub"))
         self.assertEqual(seen[0][0], "https://tokenhub.tencentmaas.com/v1/chat/completions")
@@ -40,13 +41,13 @@ class Vendors(unittest.TestCase):
 
     def test_model_outside_free_list_is_not_called(self):
         with patch.object(L, "http_post_json", side_effect=AssertionError("不该发请求")), \
-                patch.dict(os.environ, {"ECO_ALLOW_PAID": "", "ECO_FREE_QUOTA_CONFIRMED": ""}):
-            for vendor, model in (("aliyun", "qwen-plus"), ("deepseek", "deepseek-flash"),
-                                  ("tencent", "hy3-lite"), ("volcengine", "doubao-x")):
-                with self.assertRaisesRegex(RuntimeError, "防付费|防后付费"):
+                patch.dict(os.environ, {"ECO_ALLOW_PAID": "1", "ECO_FREE_QUOTA_CONFIRMED": "1"}):  # 一设就管所有平台的老开关不再认
+            for vendor, model in (("aliyun", "qwen-plus"), ("deepseek", "deepseek-flash"), ("tencent", "hy3"),
+                                  ("volcengine", "doubao-x"), ("google", "gemini-3.5-pro"), ("zhipu", "glm-4.7-flashx"), ("spark", "4.0Ultra")):
+                with self.subTest(vendor), self.assertRaisesRegex(RuntimeError, "防付费"):
                     self.run_vendor(vendor, model)
 
-    def test_resume_only_asks_unanswered(self):
+    def test_running_again_only_asks_unanswered(self):
         asked = []
 
         def call(model, prompt, stop=[11]):
@@ -60,15 +61,17 @@ class Vendors(unittest.TestCase):
                 self.run_vendor("google", "m")
             half = json.loads(next(self.dir.glob("*.json")).read_text(encoding="utf-8"))
             self.assertEqual((len(half["cases"]), half["complete"]), (11, False))
-            with self.assertRaisesRegex(ValueError, "不能拼成一轮"):
-                self.run_vendor("google", "m", commit="fff0000", resume=half)
-            full = self.run_vendor("google", "m", resume=half)
-        self.assertEqual((full["hits"], full["complete"], len(asked)), (12, True, 12))
+            full = self.run_vendor("google", "m")
+            self.assertEqual((full["hits"], full["complete"], len(asked), len(list(self.dir.glob("*.json")))), (12, True, 12, 1))
+            with self.assertRaisesRegex(ValueError, "答错不重跑"):
+                self.run_vendor("google", "m")
+            self.run_vendor("google", "m", commit="fff0000")  # 代码换了版本，从头跑、另存一份
+        self.assertEqual((len(asked), len(list(self.dir.glob("*.json")))), (24, 2))
 
     def test_summary_counts_a_maker_once_and_never_mixes_versions(self):
         with patch.dict(L.VENDORS, {v: (L.VENDORS[v][0], lambda m, p: (answer(p), {}, m)) for v in ("google", "tencent", "zhipu")}):
             self.run_vendor("tencent", "hy3"); self.run_vendor("tencent", "hy3-lite")
-            self.run_vendor("google", "g"); self.run_vendor("zhipu", "glm-4.7-flash", commit="fff0000")
+            self.run_vendor("google", "gemini-x"); self.run_vendor("zhipu", "glm-4.7-flash", commit="fff0000")
         runs, passed = L.summary(self.dir)
         self.assertEqual((len(runs), passed), (4, {"abc1234": {"腾讯混元", "Google"}, "fff0000": {"智谱"}}))
         self.assertEqual({r["wrong_pass"] for r in runs}, {0})
@@ -98,9 +101,9 @@ class DemoOnDomesticModel(unittest.TestCase):
     def demo(self, *argv, post=None, key="sk-secret", gemini=""):
         import demo_live
         t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup); d = Path(t.name)
-        env = {"GEMINI_API_KEY": gemini, "TOKENHUB_API_KEY": key, "ZHIPU_API_KEY": "", "ECO_ALLOW_PAID": "", "ECO_FREE_QUOTA_CONFIRMED": ""}
+        env = {"GEMINI_API_KEY": gemini, "TOKENHUB_API_KEY": key, "ZHIPU_API_KEY": ""}
         out = io.StringIO()
-        with patch.multiple(demo_live, VENDOR="google", MODEL=demo_live.MODEL, CONNECTOR_HELPER=Path("/nonexistent")), \
+        with patch.multiple(demo_live, VENDOR="google", MODEL=demo_live.MODEL, CONNECTOR_HELPER=Path("/nonexistent")), patch.dict(L.ALLOWED), \
                 patch.object(L, "http_post_json", post or (lambda *a, **k: self.fail("不该发请求"))), patch.dict(os.environ, env), \
                 patch.object(sys, "argv", ["demo_live.py", *argv, "--emit", str(d / "e"), "--out", str(d / "a.json")]), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
@@ -115,12 +118,14 @@ class DemoOnDomesticModel(unittest.TestCase):
     def test_receipt_names_the_model_that_really_answered(self):
         urls = []
 
-        def post(url, payload, headers, timeout=120):
+        def post(url, payload, headers):
             urls.append((url, payload["model"]))
             targets = [{"refdes": r, "attribute": "value", "from_val": "4.7kΩ", "to_val": "2.2kΩ", "source_span": self.SAID} for r in ("R3", "R4")]
             return {"model": "hy3-20261215", "choices": [{"message": {"content": json.dumps(
                 {"intent_type": "PARAM_CHANGE", "targets": targets, "rationale": "x"}, ensure_ascii=False)}}]}
         code, d, out = self.demo("--live", "--vendor", "tencent", "--say", self.SAID, post=post)
+        self.assertIn("--free-quota-confirmed", str(code)); self.assertEqual((urls, list(d.iterdir())), ([], []))
+        code, d, out = self.demo("--live", "--vendor", "tencent", "--free-quota-confirmed", "--say", self.SAID, post=post)
         receipt = json.loads((d / "e/receipt.json").read_text(encoding="utf-8"))
         entry = receipt["model_entry"]
         self.assertEqual((code, receipt["status"], entry["mode"], entry["vendor"], entry["model"]), (0, "READY", "LIVE", "腾讯混元", "hy3"))
@@ -133,7 +138,7 @@ class DemoOnDomesticModel(unittest.TestCase):
         """README 那条不写 --vendor 的命令：有 Gemini Key 就得真把请求发出去。"""
         urls = []
 
-        def post(url, payload, headers, timeout=120):
+        def post(url, payload, headers):
             urls.append(url.rsplit("/", 1)[1])
             targets = [{"refdes": r, "attribute": "value", "from_val": "4.7kΩ", "to_val": "2.2kΩ", "source_span": self.SAID} for r in ("R3", "R4")]
             return {"modelVersion": "v", "candidates": [{"content": {"parts": [{"text": json.dumps(
@@ -141,9 +146,9 @@ class DemoOnDomesticModel(unittest.TestCase):
         code, d, out = self.demo("--live", "--say", self.SAID, post=post, gemini="k")
         self.assertEqual((code, urls), (0, ["gemini-3.5-flash-lite:generateContent"]), out)
         self.assertEqual(json.loads((d / "e/receipt.json").read_text(encoding="utf-8"))["model_entry"]["model"], "gemini-3.5-flash-lite")
-        for vendor, p in L.PLATFORMS.items():  # 不写 --model 时用的型号，家家都得在自己的免费清单里
+        for vendor, p in L.PLATFORMS.items():  # 不写 --model 时用的型号，不能是要付钱的
             if "model" in p:
-                self.assertIn(p["model"], p["free"], vendor)
+                self.assertTrue(p["model"] in p.get("free", ()) or p.get("quota"), vendor)
 
     def test_no_key_or_refused_call_leaves_no_receipt(self):
         def quota(*a, **k):
@@ -152,7 +157,8 @@ class DemoOnDomesticModel(unittest.TestCase):
         def offline(*a, **k):
             raise OSError("network is unreachable")
         for argv, post, key, why in ((("--vendor", "zhipu"), None, "", "无 ZHIPU_API_KEY"), ((), None, "", "无 GEMINI_API_KEY"),
-                                     (("--vendor", "tencent"), quota, "k", "HTTP 403"), (("--vendor", "tencent"), offline, "k", "unreachable")):
+                                     (("--vendor", "tencent", "--free-quota-confirmed"), quota, "k", "HTTP 403"),
+                                     (("--vendor", "tencent", "--free-quota-confirmed"), offline, "k", "unreachable")):
             code, d, _ = self.demo("--live", *argv, "--say", self.SAID, post=post, key=key)
             self.assertIn(why, str(code)); self.assertEqual(list(d.iterdir()), [], why)
 

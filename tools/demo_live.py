@@ -56,7 +56,8 @@ from eda_gate import ledger_edits
 from eco_sentinel.engine import Sentinel, _parse_quantity
 from eco_sentinel.io import load_design
 from eco_sentinel.model import Change, ChangeOrder
-from run_model_ledger import GOOGLE_LIVE, PLATFORMS, VENDORS, build_prompt, extract_json
+import run_model_ledger
+from run_model_ledger import ALLOWED, PLATFORMS, VENDORS, build_prompt, check_free, extract_json, maker_of
 import eda_apply
 
 DESIGN_CASE = "case6_real_rev3_reverify"  # rev3-4layer 真实工程设计
@@ -80,16 +81,23 @@ class ModelUnavailable(RuntimeError):
 
 def _live_call(prompt: str) -> tuple[str, dict, str]:
     maker, call = VENDORS[VENDOR]
-    key = PLATFORMS[VENDOR]["key"] if VENDOR in PLATFORMS else "GEMINI_API_KEY"
+    key = PLATFORMS[VENDOR]["key"]
+    try:
+        check_free(VENDOR, MODEL)  # 走 Key 还是走连接器，都先过同一道防付费的门
+    except RuntimeError as e:
+        raise ModelUnavailable(str(e)) from e
     if os.environ.get(key):
         try:
             return call(MODEL, prompt)
         except (RuntimeError, OSError, LookupError) as e:  # 接口报错、断网、回答缺字段
             raise ModelUnavailable(f"{maker} {MODEL} 调用失败：{e}") from e
     if VENDOR == "google" and CONNECTOR_HELPER.exists():
-        proc = subprocess.run(
-            [sys.executable, str(CONNECTOR_HELPER), "generate", MODEL],
-            input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=180)
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(CONNECTOR_HELPER), "generate", MODEL],
+                input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=run_model_ledger.TIMEOUT_S)
+        except subprocess.TimeoutExpired as e:
+            raise ModelUnavailable(f"Gemini 连接器 {e.timeout} 秒没有回答") from e
         if proc.returncode != 0:
             raise ModelUnavailable(
                 f"Gemini 连接器调用失败（exit {proc.returncode}）: "
@@ -240,7 +248,7 @@ def run_case(design, case: dict, produce, mode: str) -> dict:
         design, order, case=f"demo-{case['id']}")
     receipt.model_entry = {
         "mode": mode,  # LIVE | REPLAY，重放全程标注
-        "model": MODEL, **({"vendor": VENDORS[VENDOR][0]} if VENDOR != "google" else {}),
+        "model": MODEL, **({"vendor": maker_of(MODEL, VENDOR) or VENDORS[VENDOR][0]} if VENDOR != "google" else {}),
         "case": case["id"], "utterance": case["utterance"],
         "gate_status": gate["status"], "repair_count": gate["repair_count"],
         "intent_payload": gate["payload"],
@@ -284,6 +292,8 @@ def main() -> int:
     mode.add_argument("--replay", metavar="FILE", help="重放留档模型输出（标注 REPLAY）")
     ap.add_argument("--vendor", choices=sorted(VENDORS), help="用哪家模型，默认 google；Key 的环境变量名见 docs/model-ledger.md")
     ap.add_argument("--model", help="具体型号；Google、腾讯、智谱、讯飞不写就用免费的那个")
+    ap.add_argument("--free-quota-confirmed", action="store_true", help="在控制台看过：这个型号的免费额度还有，后付费没开")
+    ap.add_argument("--allow-paid", action="store_true", help="愿意为这一个型号付钱")
     ap.add_argument("--only", choices=[c["id"] for c in DEMO_CASES])
     ap.add_argument("--say", metavar="一句话", help="任意口语变更（只能配 --live）")
     ap.add_argument("--design", metavar="FILE", help="自己的板子（tools/import_board.py 生成），配 --say 用")
@@ -294,10 +304,13 @@ def main() -> int:
         ap.error("--vendor、--model 只能配 --live：重放的是留档输出，不是这家模型说的")
     global VENDOR, MODEL
     if args.live:
+        run_model_ledger.TIMEOUT_S = 90  # 当着人演示，等一分半还没回答就报错
         VENDOR = args.vendor or VENDOR
-        MODEL = args.model or (PLATFORMS[VENDOR].get("model") if VENDOR in PLATFORMS else GOOGLE_LIVE)
+        MODEL = args.model or PLATFORMS[VENDOR].get("model")
         if not MODEL:
             ap.error(f"{VENDOR} 要写 --model，型号以你在控制台开通的为准")
+        if args.free_quota_confirmed or args.allow_paid:
+            ALLOWED[VENDOR, MODEL] = "同意付费" if args.allow_paid else "在控制台确认过这个型号的免费额度"
     if args.say and not args.live:
         ap.error("--say 只能配 --live：重放档里没有这句话的模型输出，不拿别的输出顶替")
     if args.design and not args.say:
