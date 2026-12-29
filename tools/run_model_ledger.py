@@ -196,7 +196,12 @@ def http_post_json(url: str, payload: dict, headers: dict, timeout: int = 120) -
         raise RuntimeError(f"HTTP {e.code} {url}: {body}") from e
 
 
+GOOGLE_FREE = {"gemini-3.5-flash-lite"}
+
 def call_google(model: str, prompt: str) -> tuple[str, dict, str]:
+    if model not in GOOGLE_FREE and os.environ.get("ECO_ALLOW_PAID") != "1":
+        raise RuntimeError(f"{model} 不在 Google 已核对的免费清单里，拒绝调用（防付费）；"
+                           "确认愿意付费再设 ECO_ALLOW_PAID=1")
     key = os.environ.get("GEMINI_API_KEY", "")
     headers = {"x-goog-api-key": key} if key else {}
     data = http_post_json(
@@ -227,9 +232,12 @@ PLATFORMS = {
                "url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
                "free": {"qwen3-vl-plus", "qwen-vl-ocr", "qwen-plus-character", "qwen3-vl-embedding", "qwen3-vl-rerank"}},
     "tencent": {"maker": "腾讯混元", "platform": "腾讯 TokenHub", "key": "TOKENHUB_API_KEY", "model": "hy3",
-                "url": "https://tokenhub.tencentmaas.com/v1"},
+                "url": "https://tokenhub.tencentmaas.com/v1", "free": {"hy3"}},
+    # 火山免费额度逐模型发放、型号以开通页为准，表里不写死型号：
+    # 跑前须在控制台开「安心体验/用完即停」并确认该模型免费额度在账，
+    # 再设 ECO_FREE_QUOTA_CONFIRMED=1 放行，否则拒绝（防后付费扣款）。
     "volcengine": {"maker": "字节豆包", "platform": "火山方舟", "key": "ARK_API_KEY",
-                   "url": "https://ark.cn-beijing.volces.com/api/v3"},
+                   "url": "https://ark.cn-beijing.volces.com/api/v3", "quota_confirm": True},
     "zhipu": {"maker": "智谱", "platform": "智谱开放平台", "key": "ZHIPU_API_KEY", "model": "glm-4.7-flash",
               "url": "https://open.bigmodel.cn/api/paas/v4", "free": {"glm-4.7-flash"}},
     "spark": {"maker": "讯飞星火", "platform": "讯飞开放平台", "key": "SPARK_API_KEY", "model": "lite",
@@ -242,6 +250,10 @@ PLATFORMS = {
 def call_openai(vendor: str, model: str, prompt: str) -> tuple[str, dict, str]:
     """OpenAI 兼容接口，国内各家通用。"""
     p = PLATFORMS[vendor]
+    if p.get("quota_confirm") and os.environ.get("ECO_FREE_QUOTA_CONFIRMED") != "1" \
+            and os.environ.get("ECO_ALLOW_PAID") != "1":
+        raise RuntimeError(f"{p['platform']}免费额度逐模型发放：先在控制台开安心体验/用完即停、"
+                           "确认该模型免费额度在账，再设 ECO_FREE_QUOTA_CONFIRMED=1（防后付费扣款）")
     if "free" in p and model not in p["free"] and os.environ.get("ECO_ALLOW_PAID") != "1":
         raise RuntimeError(f"{model} 不在{p['platform']}已核对的免费清单里，拒绝调用（防付费）；"
                            "确认愿意付费再设 ECO_ALLOW_PAID=1")

@@ -40,9 +40,10 @@ class Vendors(unittest.TestCase):
 
     def test_model_outside_free_list_is_not_called(self):
         with patch.object(L, "http_post_json", side_effect=AssertionError("不该发请求")), \
-                patch.dict(os.environ, {"ECO_ALLOW_PAID": ""}):
-            for vendor, model in (("aliyun", "qwen-plus"), ("deepseek", "deepseek-flash")):
-                with self.assertRaisesRegex(RuntimeError, "防付费"):
+                patch.dict(os.environ, {"ECO_ALLOW_PAID": "", "ECO_FREE_QUOTA_CONFIRMED": ""}):
+            for vendor, model in (("aliyun", "qwen-plus"), ("deepseek", "deepseek-flash"),
+                                  ("tencent", "hy3-lite"), ("volcengine", "doubao-x")):
+                with self.assertRaisesRegex(RuntimeError, "防付费|防后付费"):
                     self.run_vendor(vendor, model)
 
     def test_resume_only_asks_unanswered(self):
@@ -66,10 +67,10 @@ class Vendors(unittest.TestCase):
 
     def test_summary_counts_a_maker_once_and_never_mixes_versions(self):
         with patch.dict(L.VENDORS, {v: (L.VENDORS[v][0], lambda m, p: (answer(p), {}, m)) for v in ("google", "tencent", "zhipu")}):
-            self.run_vendor("tencent", "hy3"); self.run_vendor("tencent", "hy3-lite")
+            self.run_vendor("tencent", "hy3"); self.run_vendor("tencent", "hy3")
             self.run_vendor("google", "g"); self.run_vendor("zhipu", "glm-4.7-flash", commit="fff0000")
         runs, passed = L.summary(self.dir)
-        self.assertEqual((len(runs), passed), (4, {"abc1234": {"腾讯混元", "Google"}, "fff0000": {"智谱"}}))
+        self.assertEqual((len(runs), passed), (3, {"abc1234": {"腾讯混元", "Google"}, "fff0000": {"智谱"}}))
         self.assertEqual({r["wrong_pass"] for r in runs}, {0})
 
     def test_same_value_in_other_units_is_a_hit(self):
