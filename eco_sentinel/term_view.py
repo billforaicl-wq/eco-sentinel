@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import re
 
+from .speech import unread_lead
+
 RED, GREEN, GOLD, DIM, BOLD, END = "\033[31m", "\033[32m", "\033[33m", "\033[2m", "\033[1m", "\033[0m"
 
 
@@ -41,6 +43,8 @@ def lines(result: dict, design, color: bool = True) -> list:
     else:
         ok = c(GREEN, "✓")
         out.append(f"{c(DIM, '本地核对')}  位号在板上 {ok}  原值=现值 {ok}  新值出自原话 {ok}  没有漏项 {ok}")
+        if lead := unread_lead(result["utterance"]):
+            out.append(f"{c(DIM, '没核的话')}  {c(GOLD, ' ｜ '.join(lead))}   {c(DIM, '只当理由听，落板前请人看一眼')}")
     for b in locks:
         out.append(f"{c(DIM, '触到的锁')}  {c(RED, b['constraint_id'])}  {_short(b['description'])}")
     total = len(design.verifications)

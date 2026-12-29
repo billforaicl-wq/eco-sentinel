@@ -11,7 +11,7 @@ import math
 import re
 from dataclasses import dataclass
 
-from .speech import _POLITE_RE, clauses, tone_errors
+from .speech import _POLITE_RE, clauses, tone_errors, unread
 
 CATEGORIES = ("power_change", "part_substitute", "param_change", "interface_change", "other")
 
@@ -88,7 +88,7 @@ def part_family(part: str):
 
 
 # 电阻料号阻值解码（Claude 第二轮新 P0-1：第 3 组只修了电压，
-# 换电阻料号仍能自证）。国巨 0402WGF/0603WAF 等四位编码：
+# 换电阻料号仍能自证）。厚声 0402WGF/0603WAF 等四位编码：
 # 前三位有效数字、第四位十进制指数（4701=470×10=4.7kΩ，
 # 2201=2.2kΩ，1005=100×10^5=10MΩ）。只登记已核编码规则。
 _RESISTOR_PATTERNS = (
@@ -98,12 +98,13 @@ _RESISTOR_PATTERNS = (
 
 
 _PKG_RE = re.compile(r"(0402|0603|0805|1206)")
+_CL_PACKAGE = {"CL05": "0402", "CL10": "0603", "CL21": "0805", "CL31": "1206"}
 
 
 def part_package(part: str):
-    """料号封装前缀（0402/0603/...），无则 None。"""
+    """料号里写着的封装（0402WGF…、三星 CL05…=0402），无则 None。"""
     m = _PKG_RE.match(part or "")
-    return m.group(1) if m else None
+    return m.group(1) if m else _CL_PACKAGE.get((part or "")[:4])
 
 
 def footprint_package(footprint: str):
@@ -128,10 +129,34 @@ def decode_part_capacitance_nf(part: str):
     if not m: return None
     return int(m.group(1))*(10**int(m.group(2)))/1000.0
 
+_TOLERANCE_RE = re.compile(r"^(?:(?:0402|0603)W[GA]|0805W8|1206W4)([A-Z])\d{4}|^CL\d{2}[A-Z]\d{3}([A-Z])")
+_TOLERANCE = {"B": 0.1, "D": 0.5, "F": 1.0, "G": 2.0, "J": 5.0, "K": 10.0, "M": 20.0}
+
+
+def part_tolerance(part: str):
+    """料号编码里的精度（%），解不出 None。"""
+    m = _TOLERANCE_RE.match(part or "")
+    return _TOLERANCE.get(m.group(1) or m.group(2)) if m else None
+
+
+_CN_UNITS = ((re.compile(r"千欧姆?|[kK]欧姆?"), "kΩ"), (re.compile(r"兆欧姆?|M欧姆?"), "MΩ"), (re.compile(r"(?<=\d)\s*欧姆?"), "Ω"),
+             (re.compile(r"微法拉?"), "uF"), (re.compile(r"纳法拉?"), "nF"), (re.compile(r"皮法拉?"), "pF"), (re.compile(r"(?<=\d)\s*伏特?"), "V"),
+             (re.compile(r"(?<=[\dkKM])\s*ohms?(?![A-Za-z])", re.I), "Ω"))
+
+
+def norm_units(text: str) -> str:
+    """「2.2千欧」「220纳法」「5伏」「470 ohm」换成符号，「2.2 kΩ」去掉空格；Ω 的两种编码并成一种。"""
+    text = (text or "").replace("\u2126", "Ω")
+    for pat, unit in _CN_UNITS:
+        text = pat.sub(unit, text)
+    return re.sub(r"(?<=\d) +(?=[kKMmunpµμ]?(?:Ω|ohm|F|V|Hz)(?![A-Za-z])|[kKMunp](?![A-Za-z0-9]))", "", text)
+
+
 def _parse_quantity(text: str):
     """解析带单位量值（含 4k7 式写法、µ/μ 与全角归一），失败返回 None。"""
     if not isinstance(text, str):
         return None
+    text = re.sub(r"^\s*(\d+)[vV](\d)\s*$", r"\1.\2V", norm_units(text))  # 3V3 = 3.3V
     t = text.replace("µ", "u").replace("μ", "u")
     t = "".join(chr(ord(c) - 0xFEE0) if "！" <= c <= "～" else c for c in t)
     m = _QTY_RE.match(t)
@@ -156,7 +181,7 @@ def quantities_in_text(text: str) -> list:
     （R3 的 3）会混入，只作候选集比对、不单独作放行依据。
     """
     vals = []
-    for tok in _QTY_TOKEN_RE.findall(text or ""):
+    for tok in _QTY_TOKEN_RE.findall(norm_units(text)):
         qty = _parse_quantity(tok.strip())
         if qty is not None:
             vals.append(qty)
@@ -199,69 +224,165 @@ def _value_spans(text: str, val: str, attribute: str) -> list:
     return [m.start() for m in re.finditer(re.escape(val or "\0"), text, re.I)]
 
 
-def _clause_errors(targets, whitelist, source_text, part_of=None):
+_NAME_RE = re.compile(r"(?:I2C|IIC|SPI|UART|USART|CAN|USB|SWD|I2S|PWM|ADC|GPIO|IO|SDA|SCL|SCK|MOSI|MISO|CS|TXD?|RXD?|CC|INT)"
+                      r"\d{0,2}(?:\.\d)?", re.I)
+_COUNT_RE = re.compile(r"(\d+|[两俩二三四五六七八九十])\s*(颗|个|只|枚|处|路|组|对)")
+_CN_NUM = dict(zip("两俩二三四五六七八九十", (2, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10)))
+# 哪个数是旧值：前面写着「从、原来是」，或者后面接着「换成」再跟一个数
+_OLD_BEFORE_RE = re.compile(r"(?:从|由|(?:原来|原先|原本|现在|目前|以前|之前|旧|老)(?:的|是|为|值)*|\bfrom|\bwas)\s*$", re.I | re.A)
+_OLD_AFTER_RE = re.compile(r"[^\d，,。；;！!？?（）()\n]{0,6}?(?:[换改调降减增到至→⇒=]|变(?!体)|升(?!沿)|加[到大]|提[高升到]|->|\bto\b|\bwith\b)"
+                           r"[^\d，,。；;！!？?（）()\n]{0,4}\d", re.A)
+_UNIT_RE = re.compile(r"(?:Ω|ohms?|V|F|Hz|A|W|%)$", re.I)
+_CONTEXT_RE = {"R": re.compile(r"(?:Hz|A|F|mV)$"), "C": re.compile(r"(?:Hz|A|mV)$")}  # 铺垫里说的总线频率、电流不是对阻容的要求
+
+_LEAD_QTY_RE = re.compile(  # 铺垫里带单位的量值、没写单位的 3.3k、封装码
+    _UNIT_QTY_RE.pattern + r"|(?<![A-Za-z0-9.\-])(?:\d+(?:\.\d+)?[kKMunp](?![A-Za-z0-9])|0[2468]0[1235](?!\d)|12(?:06|10)(?!\d))")
+_SPEED_RE = re.compile(r"I2C|SPI|总线|通信|频率|速率|速度|波特|跑", re.I)  # 「I2C 提到 400k」
+
+
+def _same(a, b) -> bool:
+    return a is not None and b is not None and abs(a - b) <= max(1e-15, abs(b) * 1e-6)
+
+
+def _facts(text) -> list:
+    """一个量值或料号说的是多少：[(数值, 单位)]。"""
+    text = text if isinstance(text, str) else ""
+    unit = _UNIT_RE.search(norm_units(text).strip())
+    nf = decode_part_capacitance_nf(text)
+    got = [(_parse_quantity(text), unit.group(0).upper() if unit else ""), (decode_part_voltage(text), "V"),
+           (decode_part_resistance(text), "Ω"), (nf * 1e-9 if nf else None, "F")]
+    return [(q, u) for q, u in got if q is not None]
+
+
+def _head(text):
+    """「20→18pF」「从4.7换成2.2k」：旧值常省掉单位，拿数字部分比。"""
+    m = re.match(r"\s*(\d+(?:\.\d+)?)", text) if _parse_quantity(text) is not None else None
+    return float(m.group(1)) if m else None
+
+
+def _claimer(targets, refs, part_of, names):
+    """带数字的词由谁认领：要改的位号、新旧值、新旧料号、现在的封装和精度、板上的网络名。"""
+    parts = [p for t in targets for p in (part_of.get(t.get("refdes")), t.get("to_val"), t.get("from_val"))
+             if isinstance(p, str)]
+    facts = [f for p in parts for f in _facts(p)]
+    packages, tolerance = {part_package(p) for p in parts}, {part_tolerance(p) for p in parts}
+    heads = {_head(p) for p in parts}
+
+    def claimed(tok, rest=""):
+        t = tok.strip(".-+_")
+        if t.upper() in refs or t.upper() in names or _NAME_RE.fullmatch(t):
+            return True
+        if len(t) >= 5 and any(p.upper().startswith(t.upper()) for p in parts):
+            return True  # 「ME6211C50」是 ME6211C50M5G-N 的前半截
+        if t.endswith("%"):
+            return _parse_quantity(t) in tolerance
+        if re.sub(r"^[RC](?=0)", "", t.upper()) in packages:
+            return True
+        if t.isdigit() and re.match(r"\s*(?:颗|个|只|枚|处|路|组|对)", rest):
+            return True  # 颗数对不对另外核
+        if re.fullmatch(r"\d+(?:\.\d+)?", t) and float(t) in heads:
+            return True
+        return any(_same(q, x) and (not u or not y or u == y) for q, u in _facts(t) for x, y in facts)
+    return claimed
+
+
+def _clause_errors(targets, whitelist, source_text, part_of=None, names=()):
     """按位号绑定核对（不再要求位号与新值在同一分句）。
 
     原文按位号出现处切段，每段里的值归该段位号，相邻位号（R3 R4）共用
-    后一段；新值须落在自己那一段，否则视为写反或串话。位号没写、写了现
-    料号的，现料号当位号用。看不懂的话（speech.py）、多出来的动作、没人认领的
-    带单位量值一律停手。
+    后一段；新值须落在自己那一段、且不在旧值的位置上，否则视为写反或串话。
+    位号没写、写了现料号的，现料号当位号用。看不懂的话（speech.py）、多出来的
+    动作、没人认领的数字、不在板上的位号一律停手。
     """
-    text = _POLITE_RE.sub(lambda m: " " * len(m.group(0)), source_text or "")
-    part_of = part_of or {}
+    source_text = norm_units(source_text)
+    text = _POLITE_RE.sub(lambda m: " " * len(m.group(0)), source_text)
+    part_of, names = part_of or {}, {str(n).upper() for n in names}
     errors = []
     refs = [t.get("refdes") for t in targets if t.get("refdes") in whitelist]
     marks = [(m.start(1), m.end(1), m.group(1)) for m in _REFDES_RE.finditer(text.upper())
              if m.group(1) in whitelist]
+    prefixes = {re.match(r"[A-Z]*", r).group(0) for r in whitelist}
+    for m in _REFDES_RE.finditer(text.upper()):
+        ref = m.group(1)
+        if ref not in whitelist and ref.rstrip("0123456789") in prefixes and ref not in names \
+                and not re.match(r"[RC]\d{4}$", ref) and not re.match(r"\.\d", text[m.end():]):
+            errors.append(f"分句核对：{ref} 不在这块板上，停手（位号写错了，或者说的是别的板子）")
     for ref in refs:
         part = part_of.get(ref) or ""
         if part and ref not in {m[2] for m in marks}:
             marks += [(m.start(), m.end(), ref) for m in re.finditer(re.escape(part), text)]
     marks.sort()
-    segs = []
+    segs, runs = [], [len(set(refs))]
     for i in range(len(marks)):
         j = i
         while j + 1 < len(marks) and re.fullmatch(
-                r"(?:[\s、,，和与及跟/&]|and)*", text[marks[j][1]:marks[j + 1][0]], re.I):
+                r"(?:[\s、,，和与及跟/&]|and|还有|以及)*", text[marks[j][1]:marks[j + 1][0]], re.I):
             j += 1
         end = marks[j + 1][0] if j + 1 < len(marks) else len(text)
-        segs.append((marks[i][2], marks[j][1], end))
+        segs.append((marks[i][2], marks[j][1], end)); runs.append(j - i + 1)
     if "分别" in text or "依次" in text:
         errors.append("分句核对：含「分别/依次」的并列赋值不自动配对，停手请逐个写明")
+    parts = clauses(source_text)
+    old = []  # 写在旧值位置上的量值
+    for a, b, c in parts:
+        for m in re.finditer(r"(?<![A-Za-z0-9.\-])\d[\dA-Za-zΩµμ.]*", c):
+            if _parse_quantity(m.group(0)) is not None and (
+                    _OLD_BEFORE_RE.search(c[:m.start()]) or _OLD_AFTER_RE.match(c[m.end():])):
+                old.append((a + m.start(), m.group(0)))
     claimed = []
     for t in targets:
         ref = t.get("refdes")
         if ref not in whitelist:
             continue
-        spans = _value_spans(text, t.get("to_val", ""), t.get("attribute"))
-        ok = [p for r, a, b in segs if r == ref for p in spans if a <= p < b]
+        spans = [p for p in _value_spans(text, t.get("to_val", ""), t.get("attribute")) if p not in {o[0] for o in old}]
+        mine = [(a, b) for r, a, b in segs if r == ref]
+        ok = [p for a, b in mine for p in spans if a <= p < b]
         claimed += ok
         if not ok:
             errors.append(f"分句核对：{ref} 与新值 {t.get('to_val')!r} 在原文里对不上号"
                           "（疑似值写反/串话），停手待签核")
-    errors += tone_errors(source_text, lambda a, b: any(a <= m[0] < b and m[2] in refs for m in marks),
-                          lambda a, b: any(a <= p < b for p in claimed))
+        now = _facts(t.get("from_val")) + _facts(part_of.get(ref))
+        for p, said in old:
+            if any(a <= p < b for a, b in mine) and now \
+                    and not any(_same(q, x) for q, _ in _facts(said) for x, _ in now) \
+                    and not (re.fullmatch(r"[\d.]+", said) and _head(said) == _head(t.get("from_val") or "")):
+                errors.append(f"分句核对：原文说 {ref} 原来是 {said}，跟板上的 {t.get('from_val')} 对不上，停手")
+    is_claimed = _claimer(targets, set(refs), part_of, names)
+    is_target = lambda a, b: any(a <= m[0] < b and m[2] in refs for m in marks)
+    ends = [(p, p + len(re.match(r"[A-Za-z0-9.\-+_%Ωµμ]*", text[p:]).group(0))) for p in set(claimed)]
+    errors += tone_errors(source_text, is_target, ends, is_claimed)
+    first = min((a for a, b, _ in parts if any(a <= p < b for p in claimed)), default=len(text))
     loose = []
-    for a, b, c in clauses(source_text):
+    for k, (a, b, c) in enumerate(parts):
         for m in _ACTION_RE.finditer(c):
-            if not any(a + m.end() <= p < b for p in claimed):  # 动作后面没有任何一个目标新值
-                loose.append(c)
+            if any(a + m.end() <= p < b for p in claimed):
+                continue
+            # 「C10换大一点，用220nF」：这句每个词都懂，新值写在紧接着的下一句
+            after = parts[k + 1][:2] if k + 1 < len(parts) else (0, 0)
+            if a < first and is_target(a, b) and not is_target(*after) and not unread(c, claimed=is_claimed) \
+                    and any(after[0] <= p < after[1] for p in claimed):
+                continue
+            loose.append(c)  # 动作后面没有任何一个目标新值
+        for n, unit in _COUNT_RE.findall(c) if a >= first or is_target(a, b) else []:
+            n = _CN_NUM.get(n) or int(n)
+            if n > 1 and n not in runs and not (unit in "处路组对" and any(r % n == 0 for r in runs)):
+                errors.append(f"分句核对：原文说 {n} {unit}，写出来的位号是 {'、'.join(dict.fromkeys(refs))}，数量对不上，停手")
     if loose:
         errors.append(f"分句核对：分句 {loose[0].strip()!r} 有变更动作却没有对应的新值"
                       "（疑似漏项），停手待签核")
-    known = [_parse_quantity(str(t.get(k, ""))) for t in targets for k in ("from_val", "to_val")]
-    for t in targets:
-        known += quantities_in_text(f"{t.get('to_val', '')} {t.get('from_val', '')}")
-    for m in _UNIT_QTY_RE.finditer(text):
-        q = _parse_quantity(m.group(0).strip())
-        if q is not None and not any(k is not None and abs(k - q) <= abs(q) * 1e-6 for k in known):
-            errors.append(f"分句核对：量值 {m.group(0).strip()!r} 没有对应的变更条目"
-                          "（附加要求可能被丢掉），停手待签核")
+    context = _CONTEXT_RE.get("".join({r.rstrip("0123456789") for r in refs}))
+    for a, b, c in parts:  # 改动那句和后面的话已经逐词核过，这里只看铺垫
+        for m in _LEAD_QTY_RE.finditer(c) if a < first else []:
+            qty = m.group(0).strip()
+            if not is_claimed(qty.replace(" ", "")) and not (context and context.search(qty)) \
+                    and not (qty[-1] in "kKM" and _SPEED_RE.search(c)):
+                errors.append(f"分句核对：量值 {qty!r} 没有对应的变更条目"
+                              "（附加要求可能被丢掉），停手待签核")
     return errors
 
 
 def validate_intent(payload: dict, refdes_whitelist: set, source_text: str = "",
-                    part_of: dict | None = None) -> list:
+                    part_of: dict | None = None, names=()) -> list:
     """校验模型输出的结构化意图，返回错误清单（空 = 通过）。
 
     输出门保证结构合法与可追溯，不保证意图解析正确：语义合法但选错
@@ -269,6 +390,7 @@ def validate_intent(payload: dict, refdes_whitelist: set, source_text: str = "",
     回指与位号对账收窄。source_text 非空时启用：①每个 target 须带
     source_span 且为变更单原文子串；②变更单中确定性抽取的位号
     （与白名单交集）须全部出现在 targets 中，缺失按疑似漏抽取阻断。
+    names 是板上的网络名，原文提到它们不算附加要求。
     """
     errors = []
     if not isinstance(payload, dict):
@@ -319,7 +441,7 @@ def validate_intent(payload: dict, refdes_whitelist: set, source_text: str = "",
                 errors.append(f"targets[{i}].source_span 不是变更单原文子串: {span!r}")
     if source_text:
         errors.extend(_clause_errors([t for t in targets if isinstance(t, dict)],
-                                     refdes_whitelist, source_text, part_of))
+                                     refdes_whitelist, source_text, part_of, names))
         mentioned = mentioned_refdes(source_text, refdes_whitelist)
         missing = sorted(mentioned - target_refs)
         if missing:
@@ -329,7 +451,7 @@ def validate_intent(payload: dict, refdes_whitelist: set, source_text: str = "",
 
 def run_with_repair(
     produce, refdes_whitelist: set, max_retries: int = MAX_REPAIR_RETRIES, source_text: str = "",
-    part_of: dict | None = None
+    part_of: dict | None = None, names=()
 ) -> dict:
     """有界修复回路：produce(errors) 产出意图 payload，errors 为上轮校验错误。
 
@@ -342,7 +464,7 @@ def run_with_repair(
     for attempt in range(max_retries + 1):
         payload = produce(errors)
         errors = validate_intent(payload, refdes_whitelist, source_text=source_text,
-                                 part_of=part_of)
+                                 part_of=part_of, names=names)
         if not errors:
             return {"status": "OK", "payload": payload, "repair_count": attempt, "errors": []}
     return {

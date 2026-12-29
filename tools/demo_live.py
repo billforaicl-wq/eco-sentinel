@@ -223,7 +223,8 @@ def run_case(design, case: dict, produce, mode: str) -> dict:
     """produce(errors)->意图 payload；模型异常向上抛，不出回执。"""
     whitelist = {c.ref for c in design.components}
     gate = run_with_repair(produce, whitelist, source_text=case["utterance"],
-                           part_of={c.ref: c.part for c in design.components})
+                           part_of={c.ref: c.part for c in design.components},
+                           names=[n.name for n in design.nets])
     order = derive_order(design, case["utterance"], gate["payload"], gate["status"])
     category = {"PARAM_CHANGE": "param_change", "POWER_RAIL_CHANGE": "power_change",
                 "CONNECTOR_CHANGE": "interface_change",

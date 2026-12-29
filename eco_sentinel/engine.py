@@ -191,7 +191,8 @@ def _intent_errors(design: Design, order: ChangeOrder) -> list:
         return errors + tone_errors(
             order.description, lambda a, b: any(a <= p < b and r in change_refs for p, r in spans))
     gate_errors = validate_intent(order.intent, refs, source_text=order.description,
-                                  part_of={c.ref: c.part for c in design.components})
+                                  part_of={c.ref: c.part for c in design.components},
+                                  names=[n.name for n in design.nets])
     if gate_errors:
         errors.extend(f"模型意图未过输出门：{e}" for e in gate_errors)
         return errors

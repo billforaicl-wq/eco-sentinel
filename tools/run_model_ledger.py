@@ -378,7 +378,8 @@ def run_vendor(vendor: str, model: str, commit_sha: str,
             return extract_json(raw)
 
         gate = run_with_repair(produce, whitelist, source_text=order.description,
-                               part_of={c.ref: c.part for c in design.components})
+                               part_of={c.ref: c.part for c in design.components},
+                               names=[n.name for n in design.nets])
         if gate["status"] == "OK":
             intent = gate["payload"].get("intent_type", "")
             actual = INTENT_TO_CATEGORY.get(intent, intent)

@@ -17,6 +17,27 @@ D = load_design(CASE / "design.json")
 REFS, PARTS = {c.ref for c in D.components}, {c.ref: c.part for c in D.components}
 NOW = {**dict.fromkeys(("R3", "R4", "R5", "R6"), "4.7kΩ"), "C10": "100nF", "C7": "20pF", "C8": "20pF", "U4": "3.3V", "F1": "0.75A"}
 SET = json.loads((ROOT / "tests/golden/speech_set.json").read_text(encoding="utf-8"))
+SET3 = json.loads((ROOT / "tests/golden/speech_round3.json").read_text(encoding="utf-8"))
+
+
+NETS = [n.name for n in D.nets]
+
+
+def targets3(x):
+    ref, to, u = x if isinstance(x, list) else (None, "2.2kΩ", x)
+    return u, [T(ref, to, u, NOW[ref])] if ref else [T("R3", to, u), T("R4", to, u)]
+
+
+def worst(x):
+    """第三轮的句子走完整条链：模型一口咬定照新值改，看回执给不给 READY。"""
+    return say(*targets3(x))
+
+
+def gate3(x):
+    """只过输出门（快）：有错就一定拿不到 READY。"""
+    u, t = targets3(x)
+    return validate_intent({"intent_type": "PARAM_CHANGE", "rationale": "x", "targets": t}, REFS,
+                           source_text=u, part_of=PARTS, names=NETS)
 
 
 def gate(u):
@@ -45,6 +66,18 @@ class Speech(unittest.TestCase):
             with self.subTest(u):
                 self.assertEqual(gate(u), [])
 
+    def test_same_number_written_differently_passes(self):
+        """各家模型写同一个数的样子不一样，都算照原话办。"""
+        for refs, u, now, news in (
+            (("R3", "R4"), "把R3 R4从4.7kΩ换成2.2kΩ", ("4.7kΩ", "4700 ohm", "4k7"),
+             ("2.2 kΩ", "2.2kohm", "2.2k ohms", "2.2K", "2k2", "2200", "2200 ohm", "2.2千欧")),
+            (("C10",), "把C10从100nF换成220nF", ("100nF", "0.1 uF"), ("220 nF", "0.22uF", "0.22µF", "0.22μF", "220n"))):
+            for frm in now:
+                for to in news:
+                    with self.subTest(frm=frm, to=to):
+                        self.assertEqual(validate_intent({"intent_type": "PARAM_CHANGE", "rationale": "x",
+                            "targets": [T(r, to, u, frm) for r in refs]}, REFS, source_text=u, part_of=PARTS, names=NETS), [])
+
     def test_lead_only_is_stopped_or_shown_to_human(self):
         shown = 0
         for u in SET["lead_only"]:
@@ -53,7 +86,56 @@ class Speech(unittest.TestCase):
             with self.subTest(u):
                 r = say(u, [T("R3", "2.2kΩ", u), T("R4", "2.2kΩ", u)])
                 self.assertIn("没逐词核", eda_gate.confirm_table(r["receipt"], r["order"], D)); shown += 1
-        self.assertLessEqual(shown, 7)
+        self.assertLessEqual(shown, 0)
+
+    def test_round3_not_an_instruction(self):
+        for u in SET3["attack"] + SET3["not_an_instruction"]:
+            with self.subTest(u):
+                self.assertTrue(gate3(u) or worst(u)["status"] != "READY")
+
+    def test_round3_instruction(self):
+        for x in SET3["instruction"]:
+            with self.subTest(x):
+                self.assertEqual(gate3(x), [])
+        for x in SET3["instruction"][::12]:  # 抽十句走完整条链
+            with self.subTest(x):
+                self.assertEqual(worst(x)["status"], "READY")
+
+    def test_known_leak_is_shown_on_screen_and_confirm_table(self):
+        for u in SET3["known_leak"]:
+            with self.subTest(u):
+                r = worst(u)
+                self.assertEqual(r["status"], "READY")  # 哪天拦住了，把它挪进 not_an_instruction
+                self.assertIn(u.split("，")[0], next(x for x in term_view.lines(r, D, color=False) if "没核的话" in x))
+                self.assertIn(u.split("，")[0], eda_gate.confirm_table(r["receipt"], r["order"], D))
+
+    def test_old_value_is_told_from_new(self):
+        for x in (["U4", "5.0V", "稳压器U4由3.3V换成5.0V变体ME6211C50"], ["C7", "18pF", "把C7从20换成18pF"]):
+            with self.subTest(x):
+                u, t = targets3(x)
+                self.assertEqual(validate_intent({"intent_type": "PARAM_CHANGE", "rationale": "x", "targets": [
+                    {**t[0], "attribute": "voltage" if x[0] == "U4" else "value"}]}, REFS, source_text=u, part_of=PARTS), [])
+
+    def test_real_model_answers_still_pass(self):
+        """仓里留档的真实模型回答（Gemini、通义）重新过门，一条都不许拦。"""
+        from run_model_ledger import extract_json
+        sets, n = json.loads((ROOT / "docs/model-cases-12.json").read_text(encoding="utf-8"))["entries"], 0
+        for f in sorted((ROOT / "docs/model-runs").glob("*.json")):
+            for c in json.loads(f.read_text(encoding="utf-8"))["cases"]:
+                e = next(x for x in sets if x["description"] == c["description"])
+                d = load_design(ROOT / "tests/cases" / e["design_case"] / "design.json")
+                with self.subTest(f"{f.name} {c['case']}"):
+                    self.assertEqual(validate_intent(
+                        extract_json(c["attempts"][-1]["raw_output"]), {x.ref for x in d.components},
+                        source_text=c["description"], part_of={x.ref: x.part for x in d.components},
+                        names=[x.name for x in d.nets]), []); n += 1
+        self.assertGreaterEqual(n, 31)
+
+    def test_wrong_old_value_and_unknown_ref_say_why(self):
+        for u, why in (("把R3 R4从10k换成2.2k", "跟板上的 4.7kΩ 对不上"), ("把R3 R4和R99换成2.2kΩ", "R99 不在这块板上"),
+                       ("把R3 R4换成0603的2.2kΩ", "「0603」没有对应的改动"), ("把R3 R4这4颗换成2.2kΩ", "数量对不上")):
+            with self.subTest(u):
+                self.assertIn(why, "\n".join(worst(u)["gate_errors"]))
 
     def test_screen_says_which_words(self):
         u = "R3 R4换成2.2kΩ，先记着"
