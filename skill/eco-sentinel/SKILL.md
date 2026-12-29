@@ -24,6 +24,7 @@ python3 skill/eco-sentinel/scripts/run_eco.py replay
 # 用户自己的板子：先导入（逐条问用户哪些旧结论真验证过，不要替他选），再问改动
 python3 tools/import_board.py --epcb2 <工程>/pcb/PCB1.epcb2 --out boards/mine --by <用户名>
 python3 tools/demo_live.py --live --design boards/mine/design.json --say "<用户原话，不要改写>"
+# 默认用 Gemini；国内模型加 --vendor zhipu / tencent / spark / volcengine / deepseek / aliyun
 ```
 
 ## 硬规则（调用方必须遵守）

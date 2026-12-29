@@ -71,11 +71,14 @@ cd eco-sentinel
 | 记着把R3 R4从4.7kΩ换成2.2kΩ，等我通知 | 「记着」没看懂，停手，请你直说 |
 
 ```bash
-export GEMINI_API_KEY=你的Key      # Google AI Studio 免费层
+export ZHIPU_API_KEY=你的Key       # 国内直连：智谱免费型号，腾讯、讯飞、火山、阿里云、DeepSeek 也能接
+python3 tools/demo_live.py --live --vendor zhipu --say "把C10从100nF降到10nF"
+
+export GEMINI_API_KEY=你的Key      # 或者 Google AI Studio 免费层，不用写 --vendor
 python3 tools/demo_live.py --live --say "把C10从100nF降到10nF"
 ```
 
-没有 Key 或连不上就报错退出，不会悄悄换成重放。别家模型怎么接、每家实测成绩怎么算，见 [多模型台账](docs/model-ledger.md)。
+没有 Key 或连不上就报错退出，不会悄悄换成重放。每家的 Key 去哪领、实测成绩怎么算，见 [多模型台账](docs/model-ledger.md)。
 **当前版本还没有哪家跑满 12 题，不报厂商数。**
 
 ## 用自己的板子

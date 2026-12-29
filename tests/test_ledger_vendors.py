@@ -90,5 +90,61 @@ class Vendors(unittest.TestCase):
             self.assertNotRegex(f.read_text(encoding="utf-8"), r"https://ws-[a-z0-9]+\.")
 
 
+class DemoOnDomesticModel(unittest.TestCase):
+    """现场演示不只认 Gemini：国内厂商的 Key 也能走完「一句话进，回执出」。"""
+    SAID = "把R3 R4从4.7kΩ换成2.2kΩ"
+
+    def demo(self, *argv, post=None, key="sk-secret"):
+        import demo_live
+        t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup); d = Path(t.name)
+        env = {"GEMINI_API_KEY": "", "TOKENHUB_API_KEY": key, "ZHIPU_API_KEY": ""}
+        out = io.StringIO()
+        with patch.multiple(demo_live, VENDOR="google", MODEL=demo_live.MODEL, CONNECTOR_HELPER=Path("/nonexistent")), \
+                patch.object(L, "http_post_json", post or (lambda *a, **k: self.fail("不该发请求"))), patch.dict(os.environ, env), \
+                patch.object(sys, "argv", ["demo_live.py", *argv, "--emit", str(d / "e"), "--out", str(d / "a.json")]), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            try:
+                code = demo_live.main()
+            except demo_live.ModelUnavailable as e:
+                code = str(e)
+            except SystemExit as e:
+                code = e.code
+        return code, d, out.getvalue()
+
+    def test_receipt_names_the_model_that_really_answered(self):
+        urls = []
+
+        def post(url, payload, headers, timeout=120):
+            urls.append((url, payload["model"]))
+            targets = [{"refdes": r, "attribute": "value", "from_val": "4.7kΩ", "to_val": "2.2kΩ", "source_span": self.SAID} for r in ("R3", "R4")]
+            return {"model": "hy3-20261215", "choices": [{"message": {"content": json.dumps(
+                {"intent_type": "PARAM_CHANGE", "targets": targets, "rationale": "x"}, ensure_ascii=False)}}]}
+        code, d, out = self.demo("--live", "--vendor", "tencent", "--say", self.SAID, post=post)
+        receipt = json.loads((d / "e/receipt.json").read_text(encoding="utf-8"))
+        entry = receipt["model_entry"]
+        self.assertEqual((code, receipt["status"], entry["mode"], entry["vendor"], entry["model"]), (0, "READY", "LIVE", "腾讯混元", "hy3"))
+        self.assertEqual(urls, [("https://tokenhub.tencentmaas.com/v1/chat/completions", "hy3")])
+        self.assertIn("LIVE · hy3-20261215", out)
+        for f in d.rglob("*.json"):
+            self.assertNotIn("sk-secret", f.read_text(encoding="utf-8"))
+
+    def test_no_key_or_refused_call_leaves_no_receipt(self):
+        def quota(*a, **k):
+            raise RuntimeError("HTTP 403 quota")
+
+        def offline(*a, **k):
+            raise OSError("network is unreachable")
+        for argv, post, key, why in ((("--vendor", "zhipu"), None, "", "无 ZHIPU_API_KEY"), ((), None, "", "无 GEMINI_API_KEY"),
+                                     (("--vendor", "tencent"), quota, "k", "HTTP 403"), (("--vendor", "tencent"), offline, "k", "unreachable")):
+            code, d, _ = self.demo("--live", *argv, "--say", self.SAID, post=post, key=key)
+            self.assertIn(why, str(code)); self.assertEqual(list(d.iterdir()), [], why)
+
+    def test_replay_never_borrows_another_vendors_name(self):
+        code, d, out = self.demo("--replay", "docs/demo-replay-rev3.json", "--only", "D1", "--vendor", "tencent")
+        self.assertEqual((code, list(d.iterdir())), (2, [])); self.assertIn("只能配 --live", out)
+        code, d, out = self.demo("--live", "--vendor", "volcengine", "--say", self.SAID)
+        self.assertEqual((code, list(d.iterdir())), (2, [])); self.assertIn("要写 --model", out)
+
+
 if __name__ == "__main__":
     unittest.main()

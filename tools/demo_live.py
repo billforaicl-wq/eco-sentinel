@@ -11,8 +11,8 @@
 不自动切重放冒充实跑。
 
 双模式：
-  --live            真模型调用（GEMINI_API_KEY 直连，或本机 Gemini
-                    连接器 helper；两者皆无报错退出，绝不降级重放）
+  --live            真模型调用（默认 Gemini，--vendor 换国内厂商；没有
+                    Key 或连不上就报错退出，绝不降级重放）
   --replay <file>   重放已留档模型输出，输出与回执全程标注 REPLAY
 
 三条 rev3 口语（演示脚本固定）：
@@ -23,6 +23,7 @@
 任意一句话（不限于上面三条）：
   python3 tools/demo_live.py --live --say "把C10从100nF降到10nF" --emit out/c10
   自己的板子加 --design boards/mine/design.json（tools/import_board.py 生成）
+  国内模型加 --vendor tencent / zhipu / spark / volcengine / deepseek / aliyun
   --emit 写出 receipt.json / change.json，交给 tools/eda_executor.py 落板
 
 用法：
@@ -54,12 +55,12 @@ from eco_sentinel import term_view
 from eco_sentinel.engine import Sentinel, _parse_quantity
 from eco_sentinel.io import load_design
 from eco_sentinel.model import Change, ChangeOrder
-from run_model_ledger import build_prompt, call_google, extract_json
+from run_model_ledger import PLATFORMS, VENDORS, build_prompt, extract_json
 import eda_apply
 
 DESIGN_CASE = "case6_real_rev3_reverify"  # rev3-4layer 真实工程设计
 PROJECT_COPY = "/tmp/eco-demo/rev3-copy.eprj3"  # 英文路径占位，实跑换副本路径
-MODEL = "gemini-flash-lite-latest"
+VENDOR, MODEL = "google", "gemini-flash-lite-latest"  # --vendor / --model 换别家
 CONNECTOR_HELPER = Path.home() / "workspace/custom-connectors/custom.gemini-api/bin/gemini_api.py"
 
 DEMO_CASES = [
@@ -77,9 +78,14 @@ class ModelUnavailable(RuntimeError):
 
 
 def _live_call(prompt: str) -> tuple[str, dict, str]:
-    if os.environ.get("GEMINI_API_KEY"):
-        return call_google(MODEL, prompt)
-    if CONNECTOR_HELPER.exists():
+    maker, call = VENDORS[VENDOR]
+    key = PLATFORMS[VENDOR]["key"] if VENDOR in PLATFORMS else "GEMINI_API_KEY"
+    if os.environ.get(key):
+        try:
+            return call(MODEL, prompt)
+        except (RuntimeError, OSError, LookupError) as e:  # 接口报错、断网、回答缺字段
+            raise ModelUnavailable(f"{maker} {MODEL} 调用失败：{e}") from e
+    if VENDOR == "google" and CONNECTOR_HELPER.exists():
         proc = subprocess.run(
             [sys.executable, str(CONNECTOR_HELPER), "generate", MODEL],
             input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=180)
@@ -89,7 +95,7 @@ def _live_call(prompt: str) -> tuple[str, dict, str]:
                 f"{proc.stderr.strip()[-300:]}")
         return proc.stdout, {}, MODEL
     raise ModelUnavailable(
-        "无 GEMINI_API_KEY 且无 Gemini 连接器，--live 报错退出，不自动切 --replay")
+        f"无 {key}{' 且无 Gemini 连接器' if VENDOR == 'google' else ''}，--live 报错退出，不自动切 --replay")
 
 
 def _resistor_part_for(comp, ohms: float) -> str | None:
@@ -227,7 +233,8 @@ def run_case(design, case: dict, produce, mode: str) -> dict:
         design, order, case=f"demo-{case['id']}")
     receipt.model_entry = {
         "mode": mode,  # LIVE | REPLAY，重放全程标注
-        "model": MODEL, "case": case["id"], "utterance": case["utterance"],
+        "model": MODEL, **({"vendor": VENDORS[VENDOR][0]} if VENDOR != "google" else {}),
+        "case": case["id"], "utterance": case["utterance"],
         "gate_status": gate["status"], "repair_count": gate["repair_count"],
         "intent_payload": gate["payload"],
         **({"gate_errors": gate["errors"]} if gate["errors"] else {}),
@@ -268,12 +275,22 @@ def main() -> int:
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--live", action="store_true", help="真模型调用，无 key 报错")
     mode.add_argument("--replay", metavar="FILE", help="重放留档模型输出（标注 REPLAY）")
+    ap.add_argument("--vendor", choices=sorted(VENDORS), help="用哪家模型，默认 google；Key 的环境变量名见 docs/model-ledger.md")
+    ap.add_argument("--model", help="具体型号；腾讯、智谱、讯飞不写就用免费的那个")
     ap.add_argument("--only", choices=[c["id"] for c in DEMO_CASES])
     ap.add_argument("--say", metavar="一句话", help="任意口语变更（只能配 --live）")
     ap.add_argument("--design", metavar="FILE", help="自己的板子（tools/import_board.py 生成），配 --say 用")
     ap.add_argument("--emit", metavar="DIR", help="写出 receipt.json / change.json 给落板执行器")
     ap.add_argument("--out", help="留档 JSON 路径")
     args = ap.parse_args()
+    if (args.vendor or args.model) and not args.live:
+        ap.error("--vendor、--model 只能配 --live：重放的是留档输出，不是这家模型说的")
+    global VENDOR, MODEL
+    if args.vendor and args.vendor != VENDOR:
+        VENDOR, MODEL = args.vendor, args.model or PLATFORMS[args.vendor].get("model")
+        if not MODEL:
+            ap.error(f"{args.vendor} 要写 --model，型号以你在控制台开通的为准")
+    MODEL = args.model or MODEL
     if args.say and not args.live:
         ap.error("--say 只能配 --live：重放档里没有这句话的模型输出，不拿别的输出顶替")
     if args.design and not args.say:

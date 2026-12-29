@@ -221,17 +221,18 @@ def call_google(model: str, prompt: str) -> tuple[str, dict, str]:
 # 平台只是通道，兼容厂商数按「模型厂商」计：同一家模型从两个平台调用仍只算一家。
 # free：读过官方价格页、确认不花钱的模型；不在表内的先拒绝，确认愿意付费再设 ECO_ALLOW_PAID=1。
 # 没写 free 的平台是按账号送额度，用完即停还是转付费以控制台为准（2026-12-29 核对）。
+# model：现场演示 demo_live.py 不写 --model 时用的免费型号；台账一律要写明型号。
 PLATFORMS = {
     "aliyun": {"maker": "阿里云通义", "platform": "阿里云百炼", "key": "DASHSCOPE_API_KEY",
                "url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
                "free": {"qwen3-vl-plus", "qwen-vl-ocr", "qwen-plus-character", "qwen3-vl-embedding", "qwen3-vl-rerank"}},
-    "tencent": {"maker": "腾讯混元", "platform": "腾讯 TokenHub", "key": "TOKENHUB_API_KEY",
+    "tencent": {"maker": "腾讯混元", "platform": "腾讯 TokenHub", "key": "TOKENHUB_API_KEY", "model": "hy3",
                 "url": "https://tokenhub.tencentmaas.com/v1"},
     "volcengine": {"maker": "字节豆包", "platform": "火山方舟", "key": "ARK_API_KEY",
                    "url": "https://ark.cn-beijing.volces.com/api/v3"},
-    "zhipu": {"maker": "智谱", "platform": "智谱开放平台", "key": "ZHIPU_API_KEY",
+    "zhipu": {"maker": "智谱", "platform": "智谱开放平台", "key": "ZHIPU_API_KEY", "model": "glm-4.7-flash",
               "url": "https://open.bigmodel.cn/api/paas/v4", "free": {"glm-4.7-flash"}},
-    "spark": {"maker": "讯飞星火", "platform": "讯飞开放平台", "key": "SPARK_API_KEY",
+    "spark": {"maker": "讯飞星火", "platform": "讯飞开放平台", "key": "SPARK_API_KEY", "model": "lite",
               "url": "https://spark-api-open.xf-yun.com/v1", "free": {"lite"}},
     "deepseek": {"maker": "DeepSeek", "platform": "DeepSeek 开放平台", "key": "DEEPSEEK_API_KEY",
                  "url": "https://api.deepseek.com", "free": set()},
