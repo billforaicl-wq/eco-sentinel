@@ -110,7 +110,7 @@ def render_receipt_card(r: dict) -> str:
     paths = r.get("impact_paths") or {}
     details = r.get("reverify_details") or {}
     for item in r.get("impacted", []):
-        path = paths.get(item, "")
+        path = "；".join(paths.get(item) or [])
         detail = details.get(item, "")
         rows.append(
             f"<tr><td>{_esc(item)}</td><td>{_esc(path)}</td><td>{_esc(detail)}</td></tr>"
@@ -121,6 +121,12 @@ def render_receipt_card(r: dict) -> str:
         if rows
         else '<p class="muted">无影响项</p>'
     )
+    basis = r.get("coverage_basis") or {}
+    basis_html = ""
+    if basis:
+        items = "".join(f"<tr><td>{_esc(i)}</td><td>{_esc(why)}</td></tr>" for i, why in basis.items())
+        basis_html = ("<h4>没进影响清单的结论，凭什么</h4><table><thead><tr><th>结论</th><th>判定依据</th></tr>"
+                      f"</thead><tbody>{items}</tbody></table>")
     signoff = r.get("signoff_sheet")
     signoff_html = ""
     if signoff:
@@ -152,7 +158,7 @@ def render_receipt_card(r: dict) -> str:
     if warnings:
         items = "".join(f"<li>{_esc(w)}</li>" for w in warnings)
         warn_html = f'<div class="panel warn"><h4>警告</h4><ul>{items}</ul></div>'
-    applied = "已执行" if r.get("applied") else "未执行"
+    applied = "在离线副本上已执行（没有写进 EDA 工程）" if r.get("applied") else "未执行"
     return f"""
 <section class="card">
   <header>
@@ -166,11 +172,12 @@ def render_receipt_card(r: dict) -> str:
     <div><h4>已复验</h4>{_chips(r.get('reverified', []), '#1a7f37')}</div>
     <div><h4>待签核</h4>{_chips(r.get('pending_signoff', []), '#cf222e')}</div>
     <div><h4>豁免</h4>{_chips(r.get('waived', []), '#9a6700')}</div>
-    <div><h4>沿用原结论（传播深度内无依赖命中）</h4>{_chips(r.get('retained', []), '#57606a')}</div>
-    <div><h4>模型外·未覆盖（传播边界外，不计为未受影响）</h4>{_chips(r.get('model_outside', []), '#57606a')}</div>
+    <div><h4>沿用原结论（全图搜索也碰不到）</h4>{_chips(r.get('retained', []), '#57606a')}</div>
+    <div><h4>未判定（走得到但没复算，不算未受影响）</h4>{_chips(r.get('model_outside', []), '#57606a')}</div>
   </div>
   <h4>影响图谱与复验读数</h4>
   {impact_table}
+  {basis_html}
   {signoff_html}{waiver_html}{warn_html}
   <footer>改版{applied} · 回执哈希 <code>{_esc(r.get('hash', '')[:16])}…</code></footer>
 </section>"""

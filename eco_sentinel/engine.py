@@ -478,10 +478,14 @@ class Sentinel:
         classification = self.adapter.classify_change(order.description)
         validation_errors = validate_order(design, order)
         refs = {c.ref for c in design.components}
-        if all(ch.ref in refs for ch in order.changes):
+        known = all(ch.ref in refs for ch in order.changes)
+        if known:
             impact = compute_impact(design, order)
         else:
-            impact = {"impacted_verifications": [], "beyond_boundary_verifications": [], "paths": {}}
+            # 有位号不在板上，影响面没法算：一条都不能写成「沿用」
+            everything = [v.id for v in design.verifications]
+            impact = {"impacted_verifications": [], "beyond_boundary_verifications": everything, "paths": {},
+                      "basis": {i: "未判定：变更单里有板上没有的位号，影响面没有计算" for i in everything}}
         impacted = list(impact["impacted_verifications"])
         model_outside = list(impact["beyond_boundary_verifications"])
         retained = [
@@ -491,8 +495,9 @@ class Sentinel:
         ]
         design_snapshot_hash = _canonical_hash(asdict(design))
 
-        after = apply_changes(design, order)
-        touches = find_touches(design, after, order)
+        # 位号不在板上时 validation_errors 必不为空，下面直接出停手回执
+        after = apply_changes(design, order) if known else design
+        touches = find_touches(design, after, order) if known else []
         locked_touches = [t for t in touches if t["level"] == "locked"]
         warnings = [
             f"可调约束警告 {t['constraint_id']}: {t['detail']}"
@@ -558,6 +563,7 @@ class Sentinel:
                 model_entry=model_entry,
                 model_outside=model_outside,
                 retained=retained,
+                coverage_basis=impact["basis"],
                 design_snapshot_hash=design_snapshot_hash,
                 change_order_hash=change_order_hash,
             )
@@ -580,6 +586,7 @@ class Sentinel:
                 model_entry=model_entry,
                 model_outside=model_outside,
                 retained=retained,
+                coverage_basis=impact["basis"],
                 design_snapshot_hash=design_snapshot_hash,
                 change_order_hash=change_order_hash,
             )
@@ -636,6 +643,7 @@ class Sentinel:
             model_entry=model_entry,
             model_outside=model_outside,
             retained=retained,
+            coverage_basis=impact["basis"],
             design_snapshot_hash=design_snapshot_hash,
             change_order_hash=change_order_hash,
         )

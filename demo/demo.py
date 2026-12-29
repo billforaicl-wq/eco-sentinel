@@ -66,7 +66,9 @@ def main() -> int:
     order1 = load_change_order(CASES / "case1_normal_reverify" / "change.json")
     say(f"\n[00:18] 正常变更单 {order1.id}：{order1.description}", 0.6, fast)
     receipt1 = Sentinel().process(design, order1, case="demo-normal")
-    say(f"        影响项只有 {receipt1.impacted}，其余 3 项已验证结论不受影响、原样保留。", 0.3, fast)
+    say(f"        影响项只有 {receipt1.impacted}。其余 {len(receipt1.coverage_basis)} 项：", 0.3, fast)
+    for vid, why in receipt1.coverage_basis.items():
+        say(f"        {vid} {why}", 0.2, fast)
     for vid, detail in receipt1.reverify_details.items():
         say(f"        增量复验 {vid}：{detail} ✓", 0.2, fast)
     say(f"[00:25] 回执：状态 {receipt1.status}，方程 {receipt1.equation_str()}，校验{'通过' if receipt1.verify() else '失败'}。", 0.5, fast)

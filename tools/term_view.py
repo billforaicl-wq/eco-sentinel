@@ -42,18 +42,21 @@ def lines(result: dict, design, color: bool = True) -> list:
     for b in locks:
         out.append(f"{c(DIM, '触到的锁')}  {c(RED, b['constraint_id'])}  {_short(b['description'])}")
     total = len(design.verifications)
-    if r["impacted"] or r["retained"]:
+    basis = r.get("coverage_basis") or {}
+    if not r["impacted"] and r["model_outside"]:
+        out.append(f"{c(DIM, '旧结论')}    共 {total} 条，影响面没有计算，一条都不能算沿用")
+    elif r["impacted"] or r["retained"]:
         redo, done = c(RED, f"要重签 {len(r['pending_signoff'])}"), c(GREEN, f"已复验 {len(r['reverified'])}")
-        out.append(f"{c(DIM, '旧结论')}    共 {total} 条：{redo} ｜ {done} ｜ 沿用 {len(r['retained'])}"
-                   + (f" ｜ 未判定 {len(r['model_outside'])}" if r["model_outside"] else ""))
+        out.append(f"{c(DIM, '旧结论')}    共 {total} 条：{redo} ｜ {done} ｜ "
+                   f"未判定 {len(r['model_outside'])} ｜ 沿用 {len(r['retained'])}")
         if r["pending_signoff"]:
             out.append(f"  {c(RED, '要重签')}  {show(r['pending_signoff'])}")
         for i in r["reverified"]:
             out.append(f"  {c(GREEN, '已复验')}  {names.get(i, i)}   {c(DIM, r['reverify_details'].get(i, ''))}")
-        if r["retained"]:
-            out.append(f"  沿用    {show(r['retained'])}")
         if r["model_outside"]:
-            out.append(f"  {c(DIM, '未判定')}  {c(DIM, show(r['model_outside']))}")
+            out.append(f"  {c(GOLD, '未判定')}  {show(r['model_outside'])}   {c(DIM, '走得到但没复算')}")
+        for i in r["retained"]:
+            out.append(f"  沿用    {names.get(i, i)}   {c(DIM, basis.get(i, '').removeprefix('沿用：'))}")
     ready = r["status"] == "READY"
     out.append(f"{c(DIM, '回执')}      {c(GREEN if ready else RED, 'READY' if ready else 'BLOCKED')}  "
                f"{r['equation']}   哈希 {r['hash'][:12]}   投板闸门 {c(GOLD, r['fab_gate'])}")

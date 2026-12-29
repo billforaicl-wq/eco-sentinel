@@ -29,8 +29,13 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import sys
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from eco_sentinel.model import ChangeOrder
+from eco_sentinel.receipt import _canonical_hash, hash_of_saved
 
 
 # ---------- 路径与计划校验 ----------
@@ -81,10 +86,6 @@ def plan_from_receipt(project_copy: str, receipt: dict, order: dict,
     （改单即拒）；order 只许有 part_replace 条目，非空。传入 design 时现场
     重算结论（eda_gate.recheck_receipt），不信回执自报的 READY。
     任一不过抛 ValueError，不生成计划、不落板。"""
-    import hashlib
-    def canon(o):
-        return hashlib.sha256(json.dumps(o, ensure_ascii=False, sort_keys=True)
-                              .encode("utf-8")).hexdigest()
     if receipt.get("status") != "READY" or not receipt.get("applied"):
         raise ValueError(f"回执非 READY/applied（{receipt.get('status')}），拒绝落板")
     if expected_design_snapshot_hash and receipt.get("design_snapshot_hash") != expected_design_snapshot_hash:
@@ -96,24 +97,9 @@ def plan_from_receipt(project_copy: str, receipt: dict, order: dict,
         raise ValueError("回执已标记落板，禁止重复落板")
     if receipt.get("pending_signoff") or receipt.get("waived"):
         raise ValueError("回执有待签核/豁免项，拒绝落板")
-    core_keys = ("case", "change_id", "status", "incremental_status", "fab_gate",
-                 "fab_gate_reasons", "impacted", "reverified", "pending_signoff",
-                 "waived", "model_outside", "retained", "applied", "eda_applied", "project_snapshot_hash",
-                 "design_snapshot_hash", "drc_report_snapshot_hash", "rules_version",
-                 "engine_version", "model_output_hash", "change_order_hash",
-                 "signoff_sheet", "waivers_used", "impact_paths", "reverify_details",
-                 "warnings", "model_entry")
-    core = {k: receipt.get(k) for k in core_keys}
-    for k in ("impacted", "reverified", "pending_signoff", "waived",
-              "model_outside", "retained"):
-        core[k] = sorted(core[k] or [])
-    if canon(core) != receipt.get("hash"):
+    if hash_of_saved(receipt) != receipt.get("hash"):
         raise ValueError("回执哈希复算不一致（篡改或过期），拒绝落板")
-    import sys
-    from dataclasses import asdict
-    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-    from eco_sentinel.model import ChangeOrder
-    if canon(asdict(ChangeOrder.from_dict(order))) != receipt.get("change_order_hash"):
+    if _canonical_hash(asdict(ChangeOrder.from_dict(order))) != receipt.get("change_order_hash"):
         raise ValueError("变更单哈希与回执绑定不一致（改单），拒绝落板")
     if design is not None:
         from eda_gate import recheck_receipt
@@ -213,6 +199,18 @@ def drc_diff(baseline_report: dict, after_report: dict) -> dict:
 
 # ---------- CLI invoke JS 步骤生成（Mac 实跑） ----------
 
+# 刚开工程时 PCB/原理图列表可能没就绪，或带 {ok,value} 包装（2026-12-28 真机验收
+# baseline_export、12-29 画框脚本都在这里报过错）；解包后重试等待，最多 15 秒。
+WAIT_LIST_JS = (
+    "const __sleep = ms => new Promise(r => setTimeout(r, ms));\n"
+    "const __unwrap = r => { const v = typeof r === 'string' ? JSON.parse(r) : r;"
+    " return (v && !Array.isArray(v) && Array.isArray(v.value)) ? v.value : v; };\n"
+    "async function __list(fn, what) { for (let i = 0; i < 15; i++) {"
+    " const v = __unwrap(await fn().catch(() => null));"
+    " if (Array.isArray(v) && v.length) return v; await __sleep(1000); }"
+    " throw new Error(what + ' 列表为空（工程未就绪）'); }\n")
+
+
 def build_js_steps(plan: ApplyPlan, project_id: str = "", backup: dict | None = None,
                    schematic_has_pcb_only: bool = False) -> list[dict]:
     """生成有序步骤；每步 JS 经 `lceda-pro invoke --session <SID> --code-file` 执行。
@@ -230,15 +228,7 @@ def build_js_steps(plan: ApplyPlan, project_id: str = "", backup: dict | None = 
     header = (
         f"const PROJECT_ID_INPUT = {json.dumps(project_id)};\n"
         f"const BACKUP = {json.dumps(backup or {}, ensure_ascii=False)};\n"
-        "const __sleep = ms => new Promise(r => setTimeout(r, ms));\n"
-        # 自开工程后 PCB/原理图列表可能未就绪或带 {ok,value} 包装（2026-12-28
-        # 真机验收 baseline_export 实测 __pcbs[0] 为空报错）；解包后重试等待。
-        "const __unwrap = r => { const v = typeof r === 'string' ? JSON.parse(r) : r;"
-        " return (v && !Array.isArray(v) && Array.isArray(v.value)) ? v.value : v; };\n"
-        "async function __list(fn, what) { for (let i = 0; i < 15; i++) {"
-        " const v = __unwrap(await fn().catch(() => null));"
-        " if (Array.isArray(v) && v.length) return v; await __sleep(1000); }"
-        " throw new Error(what + ' 列表为空（工程未就绪）'); }\n"
+        + WAIT_LIST_JS +
         "const __pcbs = await __list(() => eda.dmt_Pcb.getAllPcbsInfo(), 'PCB');\n"
         "const projectId = PROJECT_ID_INPUT || __pcbs[0].parentProjectUuid;\n"
         "const __pages = await __list(() => eda.dmt_Schematic.getAllSchematicPagesInfo(), '原理图');\n"

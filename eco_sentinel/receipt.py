@@ -13,13 +13,26 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 
-ENGINE_VERSION = "0.4.0"
+from . import __version__
+
+ENGINE_VERSION = __version__  # 只有一个版本号，与 pyproject、标签一致
 RULES_VERSION = "2026.12"
 
 
 def _canonical_hash(obj) -> str:
     canonical = json.dumps(obj, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+_SET_FIELDS = ("impacted", "reverified", "pending_signoff", "waived", "model_outside", "retained")
+
+
+def hash_of_saved(saved: dict) -> str:
+    """按同一套核心字段复算一张已写成 JSON 的回执；字段表只在 Receipt._core 维护一处。"""
+    core = {k: saved.get(k) for k in Receipt(case="", change_id="", status="")._core()}
+    for k in _SET_FIELDS:
+        core[k] = sorted(core[k] or [])
+    return _canonical_hash(core)
 
 
 @dataclass
@@ -41,8 +54,10 @@ class Receipt:
     waived: list = field(default_factory=list)
     # 传播边界外验证项：模型外·未覆盖，不计为未受影响（不入方程分母）
     model_outside: list = field(default_factory=list)
-    # 判定未波及、沿用原结论的验证项（传播深度内无依赖命中，逐项注明）
+    # 全图搜索也碰不到、沿用原结论的验证项
     retained: list = field(default_factory=list)
+    # model_outside 与 retained 逐项的判定依据和最近几跳可达（进哈希）
+    coverage_basis: dict = field(default_factory=dict)
     design_snapshot_hash: str = ""
     drc_report_snapshot_hash: str = ""
     rules_version: str = RULES_VERSION
@@ -104,6 +119,7 @@ class Receipt:
             "waived": sorted(self.waived),
             "model_outside": sorted(self.model_outside),
             "retained": sorted(self.retained),
+            "coverage_basis": self.coverage_basis,
             "applied": self.applied,
             "eda_applied": self.eda_applied,
             "project_snapshot_hash": self.project_snapshot_hash,

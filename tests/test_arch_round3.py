@@ -259,6 +259,7 @@ class Spotlight(unittest.TestCase):
         refs = [x for v in where.values() for x in v]
         self.assertEqual(len(refs), len(set(refs)), "一颗器件被两种颜色框住")
         js = eda_spotlight.HEADER + "".join(x for _, x in board)
+        self.assertIn("await __list(() => eda.dmt_Pcb.getAllPcbsInfo()", js, "工程刚打开时 PCB 列表还是空的，要等")
         for word in (".save(", ".modify(", ".create(", ".replace(", ".add(", ".delete(", "importChanges"):
             self.assertNotIn(word, js)
 
@@ -269,7 +270,8 @@ class DocsMatchCode(unittest.TestCase):
         for c in ("case5_real_rev3_locked", "case6_real_rev3_reverify", "case7_real_rev3_chain_lock"):
             with self.subTest(c):
                 r = run_case(ROOT / "tests/cases" / c)
-                self.assertIn(r["hash"], doc); self.assertIn(r["design_snapshot_hash"], doc)
+                for k in ("hash", "design_snapshot_hash"):
+                    self.assertTrue(r[k] in doc, f"文档没有当前代码复算出的 {k}：{r[k]}")
 
 
 if __name__ == "__main__":

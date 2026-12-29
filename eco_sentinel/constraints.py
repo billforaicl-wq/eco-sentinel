@@ -176,7 +176,7 @@ def find_touches(before: Design, after: Design, order: ChangeOrder) -> list:
             continue
         for ch in order.changes:
             comp = before.component(ch.ref)
-            if capacitance_kept(comp.params, ch):
+            if capacitance_kept(comp.params, ch, graph.on_clock(ch.ref)):
                 continue  # 容值同值/加大不间接触锁，改参数与换料同口径
             seed_nets = set(ch.affects_nets) | derived_changed_nets(before, graph, ch)
             hit = seed_nets & anchor_critical

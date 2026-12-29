@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eco-sentinel"
-version = "0.1.0"
+dynamic = ["version"]
 description = "改版哨兵 ECO Sentinel — 需求变更的约束锁定与增量复验 Agent（嘉立创EDA AI生态热身赛）"
 readme = "README.md"
 license = { text = "MIT" }
@@ -16,3 +16,6 @@ eco-sentinel = "eco_sentinel.cli:main"
 
 [tool.setuptools]
 packages = ["eco_sentinel"]
+
+[tool.setuptools.dynamic]
+version = { attr = "eco_sentinel.__version__" }

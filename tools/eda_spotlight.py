@@ -3,8 +3,8 @@
 
 读一张真实回执，用嘉立创EDA 官方接口 zoomToRegion / generateIndicatorMarkers 在
 打开的 PCB 上画指示框：改动的器件 → 它挂的锁定轨 → 要重签的结论逐条变红 →
-可以沿用的框成白色。每个框都来自当次回执，换一张回执画面就变。只调用缩放和
-指示标记接口，不改图元、不保存。
+走得到但没复算的（未判定）框成蓝色 → 可以沿用的框成白色。每个框都来自当次
+回执，换一张回执画面就变。只调用缩放和指示标记接口，不改图元、不保存。
 
   python3 tools/eda_spotlight.py --receipt out/c10/receipt.json \\
     --design tests/cases/case7_real_rev3_chain_lock/design.json --session <SID>
@@ -28,13 +28,15 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 from eco_sentinel.graph import constraint_rail_nets
 from eco_sentinel.io import load_design
+from eda_apply import WAIT_LIST_JS
 from eda_executor import StepFailed, call_cli
 from term_view import _short
 
-RED, GOLD, WHITE = (255, 45, 45), (214, 168, 78), (235, 235, 230)
+RED, GOLD, WHITE, BLUE = (255, 45, 45), (214, 168, 78), (235, 235, 230), (70, 150, 255)
 
-HEADER = """
-const __tab = await eda.dmt_EditorControl.openDocument((await eda.dmt_Pcb.getAllPcbsInfo())[0].uuid);
+HEADER = WAIT_LIST_JS + """
+const __pcbs = await __list(() => eda.dmt_Pcb.getAllPcbsInfo(), 'PCB');
+const __tab = await eda.dmt_EditorControl.openDocument(__pcbs[0].uuid);
 await eda.dmt_EditorControl.waitForDocumentReady(__tab);
 await eda.dmt_EditorControl.activateDocument(__tab);
 const __ids = await eda.pcb_PrimitiveComponent.getAllPrimitiveId();
@@ -64,12 +66,12 @@ const __mark = async (shapes, rgb, width) => {
 
 
 def anchors(design, receipt: dict) -> dict:
-    """每条结论在板上框哪几颗：一颗器件只归一条结论，先满足沿用项和依赖少的。"""
+    """每条结论在板上框哪几颗：一颗器件只归一条结论，先满足沿用、未判定和依赖少的。"""
     deps = {v.id: sorted(v.dep_components) for v in design.verifications}
-    keep = [i for i in deps if i in set(receipt["retained"])]
-    redo = [i for i in deps if i in set(receipt["pending_signoff"])]
     taken, out = set(), {}
-    for vid in sorted(keep, key=lambda i: len(deps[i])) + sorted(redo, key=lambda i: len(deps[i])):
+    order = [i for group in ("retained", "model_outside", "pending_signoff")
+             for i in sorted((i for i in deps if i in set(receipt[group])), key=lambda i: len(deps[i]))]
+    for vid in order:
         refs = [r for r in deps[vid] if r not in taken]
         out[vid] = refs or deps[vid]
         taken |= set(refs)
@@ -100,6 +102,9 @@ await __mark([{{type: 'line', startX: p[0], startY: p[1], endX: q[0], endY: q[1]
     for n, vid in enumerate(redo, 1):
         steps.append((f"要重签 {n:>2}/{len(redo)}  {names[vid]}   {' '.join(where[vid])}",
                       f"await __mark(await __box({json.dumps(where[vid])}, 20), {list(RED)}, 8); return true;"))
+    for vid in [i for i in names if i in set(receipt["model_outside"])]:
+        steps.append((f"未判定      {names[vid]}   {' '.join(where[vid])}",
+                      f"await __mark(await __box({json.dumps(where[vid])}, 20), {list(BLUE)}, 5); return true;"))
     for vid in [i for i in names if i in set(receipt["retained"])]:
         steps.append((f"沿用        {names[vid]}   {' '.join(where[vid])}",
                       f"await __mark(await __box({json.dumps(where[vid])}, 20), {list(WHITE)}, 5); return true;"))
@@ -129,7 +134,8 @@ def main() -> int:
     out = pathlib.Path(tempfile.mkdtemp(prefix="spotlight-"))
     for i, (title, js) in enumerate(steps):
         if a.mono:
-            js = js.replace(str(list(GOLD)), str(list(RED))).replace(str(list(WHITE)), str(list(RED)))
+            for color in (GOLD, WHITE, BLUE):
+                js = js.replace(str(list(color)), str(list(RED)))
         (out / f"{i:02d}.js").write_text(HEADER + js, encoding="utf-8")
         print(title, flush=True)
         try:

@@ -11,17 +11,22 @@
    affects_nets 只能扩大不能缩小；同层空间邻近（包围盒边距
    ≤2mm）建空间边计入波及。
 5. BOM 成本类验证项（scope=bom）仅当整单成本实际变化时才算受影响。
-6. 传播边界外：二阶邻域之外、全图可达范围内的验证项标为
-   「模型外·未覆盖」单列回执，不计为「未受影响」——模型没算到
-   不等于确认安全。
+6. 传播边界外：没进影响清单、但从改动器件出发全图可达的验证项标为
+   「模型外·未覆盖」（未判定）单列回执，不计为「未受影响」——模型没算到
+   不等于确认安全。只有全图搜索也碰不到的才算「沿用」。
+7. 全图搜索不穿过连接器：连接器各引脚在板内互不导通，波及它的供电脚
+   不等于波及它的信号脚；改动的就是连接器本身时，它的所有网络照常展开。
+   线缆或对端板把引脚连起来的情况不在模型内。
 
-每项影响都记录传播路径（变更器件 → 网络 → 验证项），回执里逐项可追。
+每项影响都记录传播路径（变更器件 → 网络 → 验证项）；没进影响清单的每一项
+也写明判定依据和最近几跳可达，回执里逐项可追。
 """
 from __future__ import annotations
 
 import math
 import re
 
+from .adapters import part_family
 from .model import ChangeOrder, Design
 
 GLOBAL_NETS = {"GND", "AGND", "DGND", "PGND"}
@@ -137,14 +142,19 @@ def _bbox_gap(a: dict, b: dict) -> float | None:
     return math.hypot(max(dx, 0.0), max(dy, 0.0))
 
 
-def capacitance_kept(params: dict, ch) -> bool:
-    """容值同值或加大（改参数与换料同口径）：不动锁定轨，也不算容值减小。"""
+def capacitance_kept(params: dict, ch, on_clock: bool = False) -> bool:
+    """容值没变坏（改参数与换料同口径）：不动锁定轨，也不算容值减小。
+
+    去耦电容同值或加大都算没变坏；晶振负载电容有中心值，加大一样会跑偏，
+    只有同值才算没变（以前 C8 20→100pF 只算到 1 项，C7 20→18pF 反而算到 9 项）。
+    """
     new = {k: v for k, v in ch.new_params.items() if k.startswith("capacitance")}
     if ch.type == "param_change" and ch.param.startswith("capacitance"):
         new = {ch.param: ch.new}
     num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
-    return bool(new) and all(num(params.get(k)) and num(v) and v >= params[k] * (1 - 1e-6)
-                             for k, v in new.items())
+    return bool(new) and all(
+        num(params.get(k)) and num(v) and v >= params[k] * (1 - 1e-6)
+        and (not on_clock or v <= params[k] * (1 + 1e-6)) for k, v in new.items())
 
 
 def derived_changed_nets(design: Design, graph: "ImpactGraph", ch) -> set:
@@ -162,7 +172,7 @@ def derived_changed_nets(design: Design, graph: "ImpactGraph", ch) -> set:
         return derived
     comp = next((c for c in design.components if c.ref == ch.ref), None)
     params = comp.params if comp else {}
-    cap_weakened = not capacitance_kept(params, ch)
+    cap_weakened = not capacitance_kept(params, ch, graph.on_clock(ch.ref))
     shunt = cap_weakened and seed_nets <= critical and (
         ch.ref.startswith("C") or any(k.startswith("capacitance") for k in params)
     )  # 只接电源/时钟+地的电容：去耦/负载电容类
@@ -197,6 +207,41 @@ class ImpactGraph:
 
     def comps_on(self, net: str) -> set:
         return set(self.net_comps.get(net, set()))
+
+    def on_clock(self, ref: str) -> bool:
+        return any(net_class(n, self.design) == "clock" for n in self.nets_of(ref))
+
+
+_CONNECTOR_REF_RE = re.compile(r"^(J|P|CN)\d")
+
+
+def is_connector(comp) -> bool:
+    return bool(_CONNECTOR_REF_RE.match(comp.ref)) or part_family(comp.part) == "connector"
+
+
+def trace_reach(graph: ImpactGraph, seeds, declared_nets=()) -> tuple[dict, dict, set]:
+    """从改动器件出发的全图搜索（规则 6、7），不限深度，地网不扩散，不穿过连接器。
+
+    返回 ({位号: (跳数, 路径)}, {网名: (跳数, 路径)}, 不往下传的连接器)。
+    改动器件自己的网络必须展开：2026-12-29 前这里把改动网络预先标成「已访问」，
+    搜索一步都没走出去，C10 案例因此把 2 条没算过的结论写成了「沿用」。
+    """
+    stop = {c.ref for c in graph.design.components if is_connector(c)} - set(seeds)
+    comps, nets = {r: (0, r) for r in seeds}, {}
+    todo = [(n, 1, r) for r in seeds for n in sorted(graph.nets_of(r))]
+    todo += [(n, 1, "变更单声明") for n in sorted(declared_nets)]
+    while todo:
+        following = []
+        for net, hop, path in todo:
+            if net in GLOBAL_NETS or net in nets:
+                continue
+            nets[net] = (hop, f"{path} –{net}")
+            for ref in sorted(graph.comps_on(net) - set(comps)):
+                comps[ref] = (hop, f"{path} –{net}– {ref}")
+                if ref not in stop:
+                    following += [(n, hop + 1, comps[ref][1]) for n in sorted(graph.nets_of(ref))]
+        todo = following
+    return comps, nets, stop
 
 
 def compute_impact(design: Design, order: ChangeOrder) -> dict:
@@ -242,9 +287,6 @@ def compute_impact(design: Design, order: ChangeOrder) -> dict:
                 tier2_nets.update(
                     n for n in graph.nets_of(ref) if n not in GLOBAL_NETS and n not in changed_nets
                 )
-    tier2_components: set = set()
-    for net in tier2_nets:
-        tier2_components.update(graph.comps_on(net))
 
     # 空间邻近边：变更器件（挪位后位置优先）与同层器件包围盒边距
     # ≤ 阈值即建边，防挪元件撞定位孔/连接器/禁布区类物理干涉漏报。
@@ -309,30 +351,34 @@ def compute_impact(design: Design, order: ChangeOrder) -> dict:
             impacted_verifications.append(v.id)
             paths[v.id] = reasons
 
-    # 传播边界外（规则 6）：全图可达（不限深度、全局网络不扩散）但
-    # 二阶邻域未覆盖的验证项，标为模型外·未覆盖，不计为未受影响。
-    reachable_comps: set = set(changed_refs)
-    reachable_nets: set = set(changed_nets)
-    frontier = set(changed_refs)
-    while frontier:
-        next_frontier: set = set()
-        for ref in frontier:
-            for net in graph.nets_of(ref):
-                if net in GLOBAL_NETS or net in reachable_nets:
-                    continue
-                reachable_nets.add(net)
-                for comp in graph.comps_on(net):
-                    if comp not in reachable_comps:
-                        reachable_comps.add(comp)
-                        next_frontier.add(comp)
-        frontier = next_frontier
+    # 没进影响清单的每一项都要说清凭什么（规则 6、7）：全图可达的标模型外·
+    # 未覆盖，全图也碰不到的才沿用；依据和最近几跳写进回执。
+    reach_comps, reach_nets, stop = trace_reach(graph, changed_refs, changed_nets)
     impacted_set = set(impacted_verifications)
     beyond_boundary: list = []
+    basis: dict = {}
     for v in design.verifications:
         if v.id in impacted_set:
             continue
-        if (v.dep_components & reachable_comps) or (v.dep_nets & reachable_nets):
+        # 登记了依赖网络的结论，连接器按脚算：只看它依赖的网络有没有被碰到
+        deps = v.dep_components - (stop if v.dep_nets else set())
+        hits = [reach_comps[r] for r in deps if r in reach_comps]
+        hits += [reach_nets[n] for n in v.dep_nets if n in reach_nets]
+        if not changed_refs:
             beyond_boundary.append(v.id)
+            basis[v.id] = "未判定：变更单没有可执行条目，影响面没有计算"
+        elif hits:
+            hop, path = min(hits)
+            beyond_boundary.append(v.id)
+            basis[v.id] = f"未判定：最近 {hop} 跳可达（{path}），本次没有复算"
+        elif v.depends_on.get("scope") == "bom":
+            basis[v.id] = f"沿用：整单 BOM 成本没有变化（¥{new_cost:.2f}）"
+        else:
+            need = "、".join(sorted(v.dep_nets) or sorted(v.dep_components))
+            basis[v.id] = f"沿用：走遍 {len(reach_comps)} 件 {len(reach_nets)} 网，碰不到它依赖的 {need}"
+            touched = sorted(v.dep_components & stop & set(reach_comps))
+            if touched:
+                basis[v.id] += f"（连接器 {'、'.join(touched)} 各脚在板内互不导通）"
 
     return {
         "changed_refs": changed_refs,
@@ -343,6 +389,7 @@ def compute_impact(design: Design, order: ChangeOrder) -> dict:
         "impacted_components": sorted(impacted_components),
         "impacted_verifications": impacted_verifications,
         "beyond_boundary_verifications": beyond_boundary,
+        "basis": basis,
         "paths": paths,
         "cost_before": design.total_cost(),
         "cost_after": round(new_cost, 4),
