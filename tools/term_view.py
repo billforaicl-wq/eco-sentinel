@@ -31,7 +31,8 @@ def lines(result: dict, design, color: bool = True) -> list:
             result.get("model_version"), f"{result['elapsed_s']:.1f}s" if result.get("elapsed_s") else None) if x)
         out.append(f"{c(DIM, '模型听懂')}  {got or '没有可执行的意图'}   {c(DIM, src)}")
     blocked = (r.get("signoff_sheet") or {}).get("blocked_by") or []
-    invalid = [b["detail"] for b in blocked if b["constraint_id"] == "VALIDATION"]
+    # 输出门写明了哪句话没看懂，先给人看这个；「熔断」「漏项」是它带出来的后果
+    invalid = result.get("gate_errors") or [b["detail"] for b in blocked if b["constraint_id"] == "VALIDATION"]
     locks = [b for b in blocked if b["constraint_id"] != "VALIDATION"]
     if invalid:
         out.append(f"{c(DIM, '本地核对')}  {c(RED, '✗')} {invalid[0]}")

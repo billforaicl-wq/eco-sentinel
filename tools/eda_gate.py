@@ -36,6 +36,7 @@ sys.path.insert(0, str(ROOT))
 from eco_sentinel.engine import Sentinel
 from eco_sentinel.model import ChangeOrder
 from eco_sentinel.receipt import _canonical_hash
+from eco_sentinel.speech import unread_lead
 
 _CONTENT = {".eprj3", ".epcb2", ".esch2", ".ecfg", ".epan2"}
 _SELF_REPORTED = ("model_entry", "model_output_hash", "hash")  # 引擎重算不出来的字段
@@ -129,7 +130,11 @@ def confirm_phrase(receipt: dict, order: dict) -> str:
 
 def confirm_table(receipt: dict, order: dict, design) -> str:
     changes = order.get("changes", [])
-    lines = [f"原话  {order.get('description') or '（变更单没有原话）'}", "将要改动"]
+    lines = [f"原话  {order.get('description') or '（变更单没有原话）'}"]
+    lead = unread_lead(order.get("description", ""))
+    if lead:
+        lines.append("  这几句机器没逐词核，请你自己看：" + " ｜ ".join(lead))
+    lines.append("将要改动")
     for c in changes:
         lines.append(f"  {c['ref']}  {design.component(c['ref']).part} → {c.get('new_part')}")
     lines.append(f"  其余 {len(design.components) - len(changes)} 个器件不动")

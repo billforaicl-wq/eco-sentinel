@@ -229,6 +229,7 @@ def run_case(design, case: dict, produce, mode: str) -> dict:
         "model": MODEL, "case": case["id"], "utterance": case["utterance"],
         "gate_status": gate["status"], "repair_count": gate["repair_count"],
         "intent_payload": gate["payload"],
+        **({"gate_errors": gate["errors"]} if gate["errors"] else {}),
     }
     # 闸门复算用原始变更单 dict（asdict 带白名单外字段会误判改单）
     order_dict = {"id": order.id, "description": order.description,
@@ -256,7 +257,7 @@ def run_case(design, case: dict, produce, mode: str) -> dict:
     return {"id": case["id"], "mode": mode, "utterance": case["utterance"],
             "expect": case["expect"], "status": receipt.status,
             "gate_status": gate["status"], "repair_count": gate["repair_count"],
-            "intent": gate["payload"], "order": order_dict,
+            "gate_errors": gate["errors"], "intent": gate["payload"], "order": order_dict,
             "receipt": receipt.to_dict(), "replacements": plan,
             "plan_error": plan_error}
 

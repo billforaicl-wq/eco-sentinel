@@ -17,6 +17,7 @@ python3 -m unittest tests.test_ledger_scoring
 python3 -m unittest tests.test_arch_round3
 python3 -m unittest tests.test_coverage_basis
 python3 -m unittest tests.test_zero_diff
+python3 -m unittest tests.test_speech
 python3 tools/eda_gate.py docs/evidence/acceptance-20261228
 python3 tests/test_schema_gate.py
 python3 tests/test_report.py

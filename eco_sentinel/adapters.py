@@ -11,6 +11,8 @@ import math
 import re
 from dataclasses import dataclass
 
+from .speech import _POLITE_RE, clauses, tone_errors
+
 CATEGORIES = ("power_change", "part_substitute", "param_change", "interface_change", "other")
 
 # 模型输出门（J1 锁版，借 KiCad Astra「模型只提意图、本地把关」）：
@@ -175,21 +177,11 @@ def _norm_text(text: str) -> str:
 
 
 
-_CLAUSE_SPLIT = re.compile(r"[，。；;！!？?\n]+")
-# 非执行语气线索。词表天然列不全，只作第一道筛；真正的放行依据是落板前的
-# 人工确认（tools/eda_gate.py，确认语与回执哈希绑定）。
-_NON_EXEC_RE = re.compile(
-    r"不要|不用|不需|不必|不建议|不能|不可|不得|不许|不换|不改|不宜|没必要|无需|别[换改动]|先别|甭|"
-    r"暂不|暂缓|暂时不|撤销|撤回|取消|拒绝|否决|停止|算了|禁止|勿|不同意|先放一放|"
-    r"如果|假如|假设|假使|万一|要是|要不要|是否|会怎样|怎么办|影响|评估|仿真|模拟|"
-    r"已经|之前|上一版|下一版|上次|昨天|原来想|等.{0,8}(?:确认|批准|通知)|再说|"
-    r"don'?t|do not|never|what if|should we", re.I)
-_POLITE_RE = re.compile(r"(?:能不能|可不可以|能否|可以)(?=帮|把|请)")
 _ACTION_RE = re.compile(
     r"换掉|换成|换个|替换|更换|换|改成|改为|改到|改用|删掉|删除|删|拿掉|去掉|拆掉|"
     r"加上|增加|新增|降到|升到|升级|挪到|挪|移到|重布|改(?=\s*\d)")
 _UNIT_QTY_RE = re.compile(
-    r"(?<![A-Za-z0-9.\-])\d+(?:\.\d+)?\s*(?:[kKMmunpµμ]?(?:Ω|ohm|F|V|W|A|Hz)|%|℃)")
+    r"(?<![A-Za-z0-9.\-])\d+(?:\.\d+)?\s*(?:[kKMmunpµμ]?(?:Ω|ohm|F|V|W|A|Hz)(?![A-Za-z0-9])|%|℃)")
 
 
 def _value_spans(text: str, val: str, attribute: str) -> list:
@@ -212,8 +204,8 @@ def _clause_errors(targets, whitelist, source_text, part_of=None):
 
     原文按位号出现处切段，每段里的值归该段位号，相邻位号（R3 R4）共用
     后一段；新值须落在自己那一段，否则视为写反或串话。位号没写、写了现
-    料号的，现料号当位号用。非执行语气、多出来的动作、没人认领的带单位
-    量值一律停手。
+    料号的，现料号当位号用。看不懂的话（speech.py）、多出来的动作、没人认领的
+    带单位量值一律停手。
     """
     text = _POLITE_RE.sub(lambda m: " " * len(m.group(0)), source_text or "")
     part_of = part_of or {}
@@ -230,7 +222,7 @@ def _clause_errors(targets, whitelist, source_text, part_of=None):
     for i in range(len(marks)):
         j = i
         while j + 1 < len(marks) and re.fullmatch(
-                r"[\s、,，和与及跟/&]*", text[marks[j][1]:marks[j + 1][0]]):
+                r"(?:[\s、,，和与及跟/&]|and)*", text[marks[j][1]:marks[j + 1][0]], re.I):
             j += 1
         end = marks[j + 1][0] if j + 1 < len(marks) else len(text)
         segs.append((marks[i][2], marks[j][1], end))
@@ -247,22 +239,12 @@ def _clause_errors(targets, whitelist, source_text, part_of=None):
         if not ok:
             errors.append(f"分句核对：{ref} 与新值 {t.get('to_val')!r} 在原文里对不上号"
                           "（疑似值写反/串话），停手待签核")
-    pos, loose = 0, []
-    for c in _CLAUSE_SPLIT.split(text):
-        start = text.index(c, pos) if c else pos
-        pos = start + len(c)
-        has_target = any(start <= m[0] < pos and m[2] in refs for m in marks) or any(
-            start <= p < pos for p in claimed)
-        others = re.search(r"别的|其他|其它|其余", c)
-        if _NON_EXEC_RE.search(c):
-            if not others and (has_target or re.search(
-                    r"算了|撤销|撤回|取消|暂缓|确认|批准|再说|先别|不改了|先放|下一版", c)):
-                errors.append(f"分句核对：分句 {c.strip()!r} 不是执行指令"
-                              "（否定/假设/疑问/撤回），停手待签核")
-            continue
+    errors += tone_errors(source_text, lambda a, b: any(a <= m[0] < b and m[2] in refs for m in marks),
+                          lambda a, b: any(a <= p < b for p in claimed))
+    loose = []
+    for a, b, c in clauses(source_text):
         for m in _ACTION_RE.finditer(c):
-            after = start + m.end()
-            if not any(after <= p < pos for p in claimed):  # 动作后面没有任何一个目标新值
+            if not any(a + m.end() <= p < b for p in claimed):  # 动作后面没有任何一个目标新值
                 loose.append(c)
     if loose:
         errors.append(f"分句核对：分句 {loose[0].strip()!r} 有变更动作却没有对应的新值"

@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from dataclasses import asdict
 
-from .adapters import (ModelAdapter, RuleEngineAdapter, _parse_quantity,
+from .adapters import (_REFDES_RE, ModelAdapter, RuleEngineAdapter, _parse_quantity,
                        decode_part_resistance, decode_part_voltage, footprint_package, part_package,
                        mentioned_refdes, part_family, quantities_in_text,
                        validate_intent)
@@ -18,6 +18,7 @@ from .constraints import find_touches, make_signoff_sheet, validate_constraint_l
 from .graph import compute_impact
 from .model import ChangeOrder, Design, Verification
 from .receipt import Receipt, _canonical_hash
+from .speech import tone_errors
 
 
 def apply_changes(design: Design, order: ChangeOrder) -> Design:
@@ -185,7 +186,10 @@ def _intent_errors(design: Design, order: ChangeOrder) -> list:
         errors.append("模型意图输出门熔断（SCHEMA_REJECTED），转人工待签核")
         return errors
     if not order.intent:
-        return errors
+        # 变更单是人写的：不逐词核，但说明里写着「不要换」「没定」照样停手
+        spans = [(m.start(1), m.group(1)) for m in _REFDES_RE.finditer((order.description or "").upper())]
+        return errors + tone_errors(
+            order.description, lambda a, b: any(a <= p < b and r in change_refs for p, r in spans))
     gate_errors = validate_intent(order.intent, refs, source_text=order.description,
                                   part_of={c.ref: c.part for c in design.components})
     if gate_errors:
