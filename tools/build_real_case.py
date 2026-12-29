@@ -43,22 +43,24 @@ PARAM_DECODE = {
 
 
 def parse_docs(path: Path) -> list:
-    docs, cur = [], None
-    for ln in path.read_text(encoding="utf-8").splitlines():
-        ln = ln.strip()
-        if not ln or "||" not in ln:
+    """工程文件每行是「头||内容|」，像流水账：内容空着是删除标记，同一编号后写的盖掉先写的。
+    读不出的行不能悄悄跳过：少读一行，就可能少算一条接线、漏报一处影响。"""
+    docs = []
+    for i, ln in enumerate(path.read_text(encoding="utf-8-sig").split("\n"), 1):  # splitlines 会把字符串里的 U+2028 当换行
+        if not ln.strip():
             continue
-        head_s, body_s = ln.split("||", 1)
+        head_s, _, body_s = ln.strip().partition("||")
         try:
-            head, body = json.loads(head_s), json.loads(body_s.rstrip("|"))
-        except json.JSONDecodeError:
-            continue
-        if head.get("type") == "DOCHEAD":
-            cur = {"head": body, "records": []}
-            docs.append(cur)
-        elif cur is not None:
-            cur["records"].append((head, body))
-    return docs
+            head, body = json.loads(head_s), json.loads(body_s.rstrip("|") or "null")
+            if head["type"] == "DOCHEAD":
+                docs.append({"head": {**body}, "records": {}})
+            elif body is None:
+                docs[-1]["records"].pop((head["type"], head["id"]), None)
+            else:
+                docs[-1]["records"][head["type"], head.get("id", i)] = (head, {**body})
+        except (ValueError, TypeError, LookupError):
+            raise ValueError(f"{path.name} 第 {i} 行读不出来：文件没存完、没拷完，或者不是嘉立创EDA 的工程文件") from None
+    return [{**d, "records": list(d["records"].values())} for d in docs]
 
 
 def extract_design(pcb_path: Path) -> dict:

@@ -19,6 +19,8 @@ from eco_sentinel.receipt import _canonical_hash
 DESIGN_PATH = ROOT / "tests/cases/case6_real_rev3_reverify/design.json"
 DESIGN = load_design(DESIGN_PATH)
 EVID = ROOT / "docs/evidence/b0b1"
+PCB = ('{"type":"DOCHEAD"}||{"docType":"PCB"}|\n{"type":"LINE","id":"L1"}||{"netName":"SDA1","startX":0,"endX":10}|\n'
+       '{"type":"VIA","id":"V1"}||{"netName":"SDA1"}|\n')
 ALL_CASES = json.loads((ROOT / "docs/model-cases-12.json").read_text(encoding="utf-8"))["entries"]
 
 
@@ -135,7 +137,7 @@ class Executor(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, self.tmp)
         board = self.tmp / "board"; (board / "pcb").mkdir(parents=True)
-        (board / "b.eprj3").write_text("{}"); (board / "pcb/PCB1.epcb2").write_text("x")
+        (board / "b.eprj3").write_text("{}"); (board / "pcb/PCB1.epcb2").write_text(PCB)
         (board / "sch/Schematic1").mkdir(parents=True); (board / "sch/Schematic1/P1.esch2").write_text("x")
         self.write(r34())
         self.cli = self.tmp / ("cli.cmd" if os.name == "nt" else "cli")

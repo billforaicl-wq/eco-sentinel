@@ -9,13 +9,11 @@ from eco_sentinel import term_view
 from eco_sentinel.engine import Sentinel
 from eco_sentinel.model import ChangeOrder, Design
 from tests import test_arch_round3 as base
-from tests.test_arch_round3 import DESIGN, DESIGN_PATH, r34
+from tests.test_arch_round3 import DESIGN, DESIGN_PATH, PCB, r34
 from tests.test_zero_diff import EVID, PLAN, edit, export
 
 STEPS = ["baseline_export", "backup_pcb_only", "replace_parts", "sch_add_pcb_only", "import_changes",
          "modify_restore_pose", "save", "reopen_verify_export"]
-PCB = ('{"type":"DOCHEAD"}||{"docType":"PCB"}|\n{"type":"LINE","id":"L1"}||{"netName":"SDA1","startX":0,"endX":10}|\n'
-       '{"type":"VIA","id":"V1"}||{"netName":"SDA1"}|\n')
 
 
 def by_hand(**kw):
@@ -30,7 +28,6 @@ class Landing(base.Executor):
 
     def setUp(self):
         super().setUp(); self.out = self.tmp / "out"
-        (self.tmp / "board/pcb/PCB1.epcb2").write_text(PCB, encoding="utf-8")
 
     def reconcile(self, d):
         p = subprocess.run([sys.executable, str(ROOT / "tools/eda_executor.py"), "--reconcile", str(d)],

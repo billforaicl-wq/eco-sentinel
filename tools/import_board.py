@@ -35,6 +35,7 @@ from eco_sentinel.adapters import _parse_quantity
 from eco_sentinel.constraints import validate_constraint_ledger
 from eco_sentinel.graph import net_class
 from eco_sentinel.model import Design
+from eco_sentinel.term_view import plain
 
 
 def params_of(ref: str, props: dict) -> dict:
@@ -76,7 +77,7 @@ def from_export(export: dict) -> tuple[list, list]:
 
 
 def from_epcb2(path: Path) -> tuple[list, list]:
-    """工程文件 pcb/*.epcb2 → (器件, 网络)。库属性写在同一个文件的 DEVICE 段。"""
+    """工程文件 pcb/*.epcb2 → (器件, 网络)。库属性写在同一个文件的 DEVICE 段。没收进来的、对不上的，当场说出来。"""
     docs = parse_docs(path)
     library = {d["head"]["uuid"]: body.get("attributes") or {} for d in docs
                if d["head"].get("docType") == "DEVICE" for head, body in d["records"] if head.get("type") == "META"}
@@ -96,12 +97,20 @@ def from_epcb2(path: Path) -> tuple[list, list]:
                      **{k: v for k, v in own.items() if not str(v).startswith("={")}}
             device = json.loads((body.get("attrs") or {}).get("DeviceName") or "{}").get("name", "")
             comps.append(_component(ref, props.get("Manufacturer Part") or device, props, own.get("Footprint") or ""))
+    loose, named = collections.Counter(), {json.loads(h["id"])[1] for h, _ in pcb if h["type"] == "NET"} - {""}
     for head, body in pcb:
         if head["type"] == "PAD_NET" and body.get("padNet"):
             _, comp_id, pad = json.loads(head["id"])[:3]
             pin = {"ref": ref_of.get(comp_id), "pin": str(pad)}
-            if pin["ref"] and pin not in nets[body["padNet"]]:
+            if not pin["ref"]:
+                loose[body["padNet"]] += 1
+            elif pin not in nets[body["padNet"]]:
                 nets[body["padNet"]].append(pin)
+    if loose:
+        print(f"注意：{sum(loose.values())} 个焊盘找不到所属器件，没收进来，在这些网上：{' '.join(sorted(loose)[:8])}")
+    if empty := sorted(named - set(nets)):
+        print(f"注意：文件里登记了 {len(named)} 个网络，其中 {len(empty)} 个没有接任何器件：{' '.join(empty[:8])}。"
+              "要是它们本来有接，就是文件没拷完整，别用这份结果")
     return comps, [{"name": n, "pins": nets[n]} for n in sorted(nets)]
 
 
@@ -249,8 +258,13 @@ def main() -> int:
     ap.add_argument("--accept", metavar="编号", help="不现场问，直接给编号：all 或 1 3 5-8")
     ap.add_argument("--lceda-pro", default="lceda-pro")
     a = ap.parse_args()
+    a.by = a.by.strip()
+    if not a.by or plain(a.by) != a.by:
+        ap.error("--by 写清楚是谁确认的，一行字：账本每一条都记在这个人名下")
     out, path = Path(a.out), Path(a.epcb2 or a.project or a.export).expanduser()
     try:
+        if a.epcb2 and path.suffix != ".epcb2":
+            raise ValueError(f"{path.name} 不是 .epcb2：工程先存成 .eprj3 文件夹格式，再指到里面 pcb 目录下的 .epcb2 文件")
         if a.epcb2:
             comps, nets = from_epcb2(path)
         else:
@@ -274,7 +288,10 @@ def main() -> int:
     except EOFError:
         print("没有生成设计快照：没有收到选择。请在终端里运行，或加 --accept", file=sys.stderr)
         return 1
-    except (ValueError, OSError, KeyError, subprocess.TimeoutExpired, eda_executor.StepFailed) as e:
+    except (KeyError, TypeError, AttributeError, IndexError) as e:
+        print(f"没有生成设计快照：{path.name} 里有的内容不是预期的格式（{type(e).__name__}：{e}）", file=sys.stderr)
+        return 1
+    except (ValueError, OSError, subprocess.TimeoutExpired, eda_executor.StepFailed) as e:
         print(f"没有生成设计快照：{e}", file=sys.stderr)
         return 1
     out.mkdir(parents=True, exist_ok=True)

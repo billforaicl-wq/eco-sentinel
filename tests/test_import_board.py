@@ -7,6 +7,7 @@ import contextlib
 import io
 import json
 import os
+import random
 import subprocess
 import sys
 import tempfile
@@ -58,6 +59,7 @@ def epcb2_text() -> str:
         for key, value in (("Designator", ref), ("Device", f"d{ref}"), ("Footprint", "fp"), ("Name", "={Value}")):
             rows.append(({"type": "ATTR"}, {"parentId": ref.lower(), "key": key, "value": value}))
     for net, pins in NETS.items():
+        rows.append(({"type": "NET", "id": json.dumps(["NET", net])}, {"netType": None}))
         for pin in pins:
             ref, number = pin.split(".")
             rows.append(({"type": "PAD_NET", "id": json.dumps(["PAD_NET", ref.lower(), number])}, {"padNet": net}))
@@ -76,7 +78,7 @@ class ImportBoard(unittest.TestCase):
 
     def run_import(self, *args):
         text = io.StringIO()
-        with patch.object(sys, "argv", ["import_board.py", *map(str, args), "--out", str(self.tmp / "b"), "--by", "测试"]), \
+        with patch.object(sys, "argv", ["import_board.py", "--by", "测试", "--out", str(self.tmp / "b"), *map(str, args)]), \
                 contextlib.redirect_stdout(text), contextlib.redirect_stderr(text):
             code = import_board.main()
         made = self.tmp / "b/design.json"
@@ -130,6 +132,52 @@ class ImportBoard(unittest.TestCase):
         self.assertEqual(code, 0, text)
         self.assertEqual(shape(from_file), shape(self.small()[2]))
 
+    def read(self, text, by="测试", name="PCB1.epcb2"):
+        path = self.tmp / name; path.write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
+        return self.run_import("--epcb2", path, "--accept", "all", "--by", by)
+
+    def test_unreadable_line_is_never_skipped(self):
+        """少读一行就可能少算一条接线：读不出就说第几行，不拿半块板当整块板。"""
+        text = epcb2_text(); lines = text.split("\n"); n = next(i for i, x in enumerate(lines) if "PAD_NET" in x)
+        cut = "\n".join(lines[:n] + [lines[n][:-9]] + lines[n + 1:])
+        for name, bad in (("少一半", text[:len(text) // 2]), ("中间一行坏了", cut), ("开头缺了", "\n".join(lines[1:])), ("网页", "<html>登录</html>")):
+            with self.subTest(name):
+                code, out, made = self.read(bad); self.assertEqual((code, made), (1, None)); self.assertRegex(out, r"第 \d+ 行读不出来")
+        self.assertIn(f"第 {n + 1} 行", self.read(cut)[1])
+        self.assertIn(".eprj3 文件夹格式", self.read(b"PK\x03\x04", name="a.epro")[1])
+        whole = shape(self.read(text)[2])
+        for same in ("\ufeff" + text, text.replace("\n", "\r\n"), text.replace("安装孔", "安装\u2028孔")):
+            self.assertEqual(shape(self.read(same)[2])[1], whole[1])
+
+    def test_deleted_and_rewritten_records(self):
+        """工程文件是流水账：空内容是删除标记，同一编号后写的盖掉先写的。"""
+        pad = lambda ref, pin: json.dumps({"type": "PAD_NET", "id": json.dumps(["PAD_NET", ref, pin])})
+        _, _, got = self.read(epcb2_text() + f'\n{pad("r7", "2")}|||\n{pad("r8", "2")}||{json.dumps({"padNet": "GND"})}|')
+        pins = shape(got)[1]
+        self.assertNotIn(("R7", "2"), pins); self.assertEqual((pins["R8", "2"], pins["R8", "1"]), ("GND", "+3V3"))
+
+    def test_gaps_are_said_out_loud(self):
+        """整行整行地少，文件里登记的网络会没有器件，或者焊盘找不到器件：当场说出来。"""
+        lines = epcb2_text().split("\n")
+        self.assertNotIn("注意", self.read("\n".join(lines))[1])
+        code, out, _ = self.read("\n".join(x for x in lines if "PAD_NET" not in x or "SDA" not in x))
+        self.assertEqual(code, 0); self.assertIn("1 个没有接任何器件：SDA", out)
+        self.assertRegex(self.read("\n".join(x for x in lines if '"id": "r7"' not in x))[1], r"2 个焊盘找不到所属器件.*\+3V3 SDA")
+
+    def test_garbage_gets_one_line(self):
+        rnd, junk, rows = random.Random(3), [None, 0, True, "", "x", [], {}, ["a"], {"a": 1}], epcb2_text().split("\n")
+        for i in range(150):
+            r = list(rows); k = rnd.randrange(len(r)); parts = [json.loads(x) for x in (r[k].split("||")[0], r[k].split("||")[1].rstrip("|"))]
+            side = rnd.choice(parts); side[rnd.choice(list(side))] = rnd.choice(junk)
+            r[k] = "||".join(json.dumps(x) for x in parts) + "|"
+            with self.subTest(r[k]):
+                self.assertIn(self.read("\n".join(r))[0], (0, 1))
+
+    def test_someone_signs(self):
+        for by in ("", "  ", "张工\n另一行"):
+            with self.subTest(repr(by)), self.assertRaises(SystemExit):
+                self.read(epcb2_text(), by=by)
+
     def test_second_board_from_import_to_reconcile(self):
         self.small()
         self.assertEqual(self.ask("把C5从100nF降到10nF", [("C5", "100nF", "10nF")])["status"], "BLOCKED_PENDING_SIGNOFF")
@@ -137,7 +185,7 @@ class ImportBoard(unittest.TestCase):
         self.assertEqual(receipt["status"], "READY", receipt["equation"])
         board = self.tmp / "board"
         for name in ("pcb/PCB1.epcb2", "sch/主控/第一页.esch2", "b.eprj3"):
-            (board / name).parent.mkdir(parents=True, exist_ok=True); (board / name).write_text("x", encoding="utf-8")
+            (board / name).parent.mkdir(parents=True, exist_ok=True); (board / name).write_text(epcb2_text() + "\n" if "epcb2" in name else "x", encoding="utf-8")
         cli = self.tmp / ("cli.cmd" if os.name == "nt" else "cli")
         cli.write_text(f'@"{sys.executable}" "{ROOT / "tests/fake_lceda.py"}" %*\n' if os.name == "nt" else
                        f'#!/bin/sh\nexec "{sys.executable}" "{ROOT}/tests/fake_lceda.py" "$@"\n', encoding="utf-8")

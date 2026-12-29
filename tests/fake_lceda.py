@@ -49,7 +49,7 @@ def reply(value, ok=True, code=0):
 def write_file(parts):
     """存盘：换过料的件在工程文件里换成新料号，其余一个字不动。"""
     pcb = next((pathlib.Path(st["path"]).parent / "pcb").glob("*.epcb2"))
-    text = pcb.read_text(encoding="utf-8")
+    text = pcb.read_text(encoding="utf-8").rstrip("\n") + "\n"  # 真的工程文件末尾没有换行
     for ref, part in parts.items():
         text += (f'{{"type":"ATTR","id":"{ref}-d"}}||{{"parentId":"{ref}","key":"Designator","value":"{ref}"}}|\n'
                  f'{{"type":"COMPONENT","id":"{ref}"}}||{{"attrs":{{"DeviceName":"{part}"}}}}|\n')

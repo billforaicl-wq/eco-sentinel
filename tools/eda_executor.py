@@ -118,8 +118,11 @@ def finish(out: pathlib.Path, pcb_only: list, extra: dict) -> int:
     project, before = pathlib.Path(plan["project_path"]), plan["project_tree_sha256_before"]
     rec = eda_gate.reconcile_exports(eda_gate.read_export(out / "baseline_export.log"),
                                      eda_gate.read_export(out / "reopen_verify_export.log"), plan["replacements"], pcb_only)
-    rec["pcb_file"] = eda_gate.pcb_file_diff(eda_gate.pcb_records(out / "before"), eda_gate.pcb_records(project),
-                                             {*plan["replacements"], *pcb_only})
+    try:
+        rec["pcb_file"] = eda_gate.pcb_file_diff(eda_gate.pcb_records(out / "before"), eda_gate.pcb_records(project),
+                                                 {*plan["replacements"], *pcb_only})
+    except ValueError as e:
+        rec["pcb_file"] = {"ok": False, "compared": False, "problems": [f"整份 PCB 文件没法比：{e}"], "note": str(e)}
     after = eda_gate.project_tree_hash(project)
     rec["problems"] += rec["pcb_file"]["problems"]
     if after == before:
