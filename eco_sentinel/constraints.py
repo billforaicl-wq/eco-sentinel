@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import math
 
-from .adapters import decode_part_resistance, decode_part_voltage
+from .adapters import decode_part_resistance, decode_part_voltage, known_params
 from .graph import (ImpactGraph, _bbox_gap, capacitance_kept, constraint_rail_nets,
                     derived_changed_nets, missing_deps)
 from .model import ChangeOrder, Constraint, Design
@@ -183,7 +183,7 @@ def find_touches(before: Design, after: Design, order: ChangeOrder) -> list:
             continue
         for ch in order.changes:
             comp = before.component(ch.ref)
-            if capacitance_kept(comp.params, ch, graph.on_clock(ch.ref)):
+            if capacitance_kept(known_params(comp), ch, graph.on_clock(ch.ref)):
                 continue  # 容值同值/加大不间接触锁，改参数与换料同口径
             seed_nets = set(ch.affects_nets) | derived_changed_nets(before, graph, ch)
             hit = seed_nets & anchor_critical

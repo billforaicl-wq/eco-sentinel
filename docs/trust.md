@@ -7,6 +7,7 @@
 | 保证 | 在哪测 |
 |---|---|
 | 模型说的话不能直接放行：位号要在板上，原值要等于现值，新值和改动方向要出自原话，提到的器件一个不漏 | `tests/test_speech.py`、`tests/test_opus56.py` |
+| 换成别的型号要拿得出依据：从料号看不出封装引脚没变的、料号和自报参数对不上的、没有检查直接读过这颗的，都不放行 | `tests/test_part_swap.py` |
 | 碰到锁定约束必停，变更单里写什么理由都没用；豁免只认账本上登记过名字的人 | `tests/run_all.py`、`tests/test_p0_final_review.py` |
 | 落板前拿当前账本和板子重新算一遍，回执被改过、板子和账本对不上、账本改了没提交，都不动工程 | `tests/test_arch_round3.py`、`tests/test_landing.py` |
 | 保存、关掉、重开后逐脚对账，再把整份 PCB 文件逐条比：清单外的器件、接线、走线变一处就判失败 | `tests/test_zero_diff.py`、`tests/test_landing.py` |

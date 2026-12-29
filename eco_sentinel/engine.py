@@ -10,10 +10,10 @@ from __future__ import annotations
 import math
 from dataclasses import asdict
 
-from .adapters import (_REFDES_RE, ModelAdapter, RuleEngineAdapter, _parse_quantity,
-                       decode_part_resistance, decode_part_voltage, footprint_package, part_package,
-                       mentioned_refdes, order_text_errors, part_family, quantities_in_text,
-                       standard_value, unsaid, validate_intent)
+from .adapters import (_REFDES_RE, CAP_TO_NF, ModelAdapter, RuleEngineAdapter, _parse_quantity,
+                       decode_part_capacitance_nf, decode_part_resistance, decode_part_voltage,
+                       footprint_package, known_params, mentioned_refdes, order_text_errors, part_family,
+                       part_package, quantities_in_text, same_fit, standard_value, unsaid, validate_intent)
 from .constraints import find_touches, make_signoff_sheet, validate_constraint_ledger
 from .graph import compute_impact
 from .model import ChangeOrder, Design, Verification
@@ -256,24 +256,21 @@ def _intent_errors(design: Design, order: ChangeOrder) -> list:
             # 核对一：新值必须能从原文片段解析出来
             to_qty = _parse_quantity(t.get("to_val", ""))
             if to_qty is None or not any(
-                    abs(q - to_qty) <= max(1e-9, abs(to_qty) * 0.01) for q in span_qtys):
+                    abs(q - to_qty) <= max(1e-15, abs(to_qty) * 0.01) for q in span_qtys):
                 errors.append(
                     f"模型意图 {ref} 新值 {t.get('to_val')!r} 无法从原文片段 "
                     f"{span!r} 解析（原文没写这个值），拒绝执行待签核")
             # 核对二：原值必须等于工程现值
             from_qty = _parse_quantity(t.get("from_val", ""))
-            current = None
-            for key, val in comp.params.items():
-                if isinstance(val, (int, float)) and not isinstance(val, bool):
-                    factor = {"capacitance_pf": 1e-12, "capacitance_nf": 1e-9,
-                              "capacitance_uf": 1e-6}.get(key, 1.0)
-                    if from_qty is not None and abs(val * factor - from_qty) <= max(1e-9, abs(from_qty) * 0.01):
-                        current = val
-                        break
-            if current is None:
-                errors.append(
-                    f"模型意图 {ref} 原值 {t.get('from_val')!r} 与工程现值 "
-                    f"{comp.params} 对不上，拒绝执行待签核")
+            now = {k: v for k, v in known_params(comp).items()
+                   if isinstance(v, (int, float)) and not isinstance(v, bool)}
+            if not now:
+                errors.append(f"{ref} 的数值账本里没登记，料号 {comp.part} 也看不出来，原值没法核，停手待签核")
+            elif from_qty is None or not any(
+                    abs(v * CAP_TO_NF.get(k, 1e9) * 1e-9 - from_qty) <= max(1e-15, abs(from_qty) * 0.01)
+                    for k, v in now.items()):  # 容差只按比例：以前写死 1nF，皮法级电容等于没核
+                shown = "、".join(f"{v:g}{_PARAM_UNITS.get(k, '')}" for k, v in now.items())
+                errors.append(f"模型意图 {ref} 原值 {t.get('from_val')!r} 与工程现值 {shown} 对不上，拒绝执行待签核")
     # 逐 target 新值对账：意图说改到多少，条目必须改到多少
     scale = {"capacitance_pf": 1e-12, "capacitance_nf": 1e-9, "capacitance_uf": 1e-6}
     for t in targets:
@@ -332,6 +329,17 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
                     f"变更条目位号 {ch.ref} 未在变更描述中出现（疑似夹带），拒绝执行待签核")
     net_names = {n.name for n in design.nets}
     crit = _critical_params(design)
+    held = {c.rule.get("ref") for c in design.constraints  # 型号上了锁的归锁管：没人签字过不去，签了字就是有人批准
+            if c.level == "locked" and c.rule.get("type") == "part_locked"}
+    swapped, first = {}, {}
+    for ch in order.changes:  # 同一颗写了两样：后一条会盖掉前一条，不能替人挑
+        if ch.type == "part_replace" and swapped.setdefault(ch.ref, ch) is not ch:
+            errors.append(f"{ch.ref} 在变更单里换了两次（{swapped[ch.ref].new_part or '没写料号'}、{ch.new_part or '没写料号'}），"
+                          "不知道该听哪一条，停手待签核")
+            continue
+        for key, val in {**ch.new_params, **({ch.param: ch.new} if ch.param else {})}.items():
+            if first.setdefault((ch.ref, key), val) != val:
+                errors.append(f"{ch.ref}.{key} 写了两个不同的值（{first[ch.ref, key]}、{val}），不知道该听哪一个，停手待签核")
     for ch in order.changes:
         if ch.extra_keys:
             errors.append(
@@ -375,10 +383,17 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
                 errors.append(f"{ch.ref} part_replace 未给出新料号，拒绝执行" + (
                     f"（{odd:g}{_PARAM_UNITS.get(next(iter(ch.new_params)), '')} 不是 E24/E96 标准值，推不出现成料号，请直接写料号）"
                     if isinstance(odd, (int, float)) and not standard_value(odd) else ""))
-            missing = crit.get(ch.ref, set()) - set(ch.new_params)
+            # 换了型号，封装和引脚要么从料号里看得出没变，要么有人核过规格书、写明引脚兼容
+            unproven = bool(ch.new_part) and ch.new_part != comp.part and ch.ref not in held \
+                and ch.new_params.get("pin_compatible") is not True and not same_fit(ch.new_part, comp.part)
+            if unproven:
+                errors.append(
+                    f"{ch.ref} 换料 {ch.new_part}：从料号看不出封装和引脚跟原来的 {comp.part} 一样，停手待签核。"
+                    "人核过规格书，再在变更单里写明 pin_compatible")
+            missing = crit.get(ch.ref, set()) - set(ch.new_params) - ({"pin_compatible"} if unproven else set())
             if missing:
                 errors.append(
-                    f"{ch.ref} 换料 {ch.new_part or '?'} 未申报关键参数 {sorted(missing)}"
+                    f"{ch.ref} 换料 {ch.new_part or '?'} 未申报关键参数 {'、'.join(sorted(missing))}"
                     "（新料参数缺证据，旧值不得沿用），拒绝执行待签核"
                 )
             if not ch.new_footprint:
@@ -431,6 +446,20 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
                 errors.append(
                     f"{ch.ref} 换料 {ch.new_part} 料号解码表查不到阻值"
                     "（关键参数无独立证据，编造/未知料号不放行），拒绝执行待签核")
+            # 电容同理：执行器照料号换，料号写 10nF、变更单填 220nF，按 220nF 放行就是假保证
+            decoded_c = decode_part_capacitance_nf(ch.new_part)
+            told = {k: v for k, v in ch.new_params.items()
+                    if k in CAP_TO_NF and isinstance(v, (int, float)) and not isinstance(v, bool)}
+            if decoded_c is not None:
+                for k, v in told.items():
+                    if abs(v * CAP_TO_NF[k] - decoded_c) > decoded_c * 0.01:
+                        errors.append(
+                            f"{ch.ref} 换料 {ch.new_part} 料号解码容值 {decoded_c / CAP_TO_NF[k]:g}{_PARAM_UNITS[k]} "
+                            f"与自报 {v:g}{_PARAM_UNITS[k]} 冲突（参数自证），拒绝执行待签核")
+            elif crit.get(ch.ref, set()) & set(CAP_TO_NF) and fam_new and ch.new_part != comp.part:
+                errors.append(
+                    f"{ch.ref} 换料 {ch.new_part} 料号解码表查不到容值"
+                    "（关键参数无独立证据），拒绝执行待签核")
             # 未知功能族 + 申报数值关键参数 + 无任何解码证据 = 自证
             crit_numeric = {k for k in crit.get(ch.ref, set()) if k != "pin_compatible"}
             if (fam_new is None and crit_numeric and ch.new_part != comp.part
@@ -468,7 +497,7 @@ def _check_references(verification) -> set:
     return refs
 
 
-def _uncovered_changes(design: Design, order: ChangeOrder, impacted: list) -> list:
+def _uncovered_changes(design: Design, order: ChangeOrder, impacted: list, waived: list) -> list:
     """覆盖闸（P0-2/P0-8）：被改参数无检查直接引用 -> 待签核说明清单。
 
     param_change 严格到参数级（改 A 读 B 不算覆盖）；part_replace 的
@@ -484,8 +513,8 @@ def _uncovered_changes(design: Design, order: ChangeOrder, impacted: list) -> li
         for ref, param in _check_references(v):
             covered.add((ref, param))
             covered_refs.add(ref)
-        # 换料覆盖认依赖登记（如台架项豁免路径）；param_change 仍严格参数级
-        covered_refs.update(v.dep_components)
+        if vid in waived:  # 有人签过字的结论，它依赖的器件算有人负责；没签字的，要有检查直接读到这颗才算
+            covered_refs.update(v.dep_components)
     uncovered = []
     for ch in order.changes:
         comp = design.component(ch.ref)
@@ -660,7 +689,7 @@ class Sentinel:
             else:
                 pending.append(vid)
 
-        uncovered = _uncovered_changes(design, order, impacted)
+        uncovered = _uncovered_changes(design, order, impacted, waived)
         warnings = warnings + uncovered
         if not impacted:
             # 零证据（P0-8）：影响 0 项不得 PASS，方程 0=0+0+0 不是证据

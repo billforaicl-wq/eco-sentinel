@@ -26,7 +26,7 @@ from __future__ import annotations
 import math
 import re
 
-from .adapters import part_family
+from .adapters import CAP_TO_NF, decode_part_capacitance_nf, known_params, part_family
 from .model import ChangeOrder, Design
 
 GLOBAL_NETS = {"GND", "AGND", "DGND", "PGND"}
@@ -161,6 +161,9 @@ def capacitance_kept(params: dict, ch, on_clock: bool = False) -> bool:
     if ch.type == "param_change" and ch.param.startswith("capacitance"):
         new = {ch.param: ch.new}
     num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    coded = decode_part_capacitance_nf(ch.new_part) if ch.type == "part_replace" else None
+    if coded is not None:  # 执行器是照料号换的，料号写多少就按多少算，不听变更单自报
+        new = {k: coded / CAP_TO_NF[k] for k in new if k in CAP_TO_NF}
     return bool(new) and all(
         num(params.get(k)) and num(v) and v >= params[k] * (1 - 1e-6)
         and (not on_clock or v <= params[k] * (1 + 1e-6)) for k, v in new.items())
@@ -180,7 +183,7 @@ def derived_changed_nets(design: Design, graph: "ImpactGraph", ch) -> set:
     if not critical:
         return derived
     comp = next((c for c in design.components if c.ref == ch.ref), None)
-    params = comp.params if comp else {}
+    params = known_params(comp) if comp else {}
     cap_weakened = not capacitance_kept(params, ch, graph.on_clock(ch.ref))
     shunt = cap_weakened and seed_nets <= critical and (
         ch.ref.startswith("C") or any(k.startswith("capacitance") for k in params)
@@ -277,7 +280,7 @@ def compute_impact(design: Design, order: ChangeOrder) -> dict:
     value_changed_nets: set = set()
     for ch in order.changes:
         comp = comp_by_ref0.get(ch.ref)
-        old_params = comp.params if comp else {}
+        old_params = known_params(comp) if comp else {}
         changed_keys = []
         if ch.type == "param_change" and ch.param and old_params.get(ch.param) != ch.new:
             changed_keys.append(ch.param)

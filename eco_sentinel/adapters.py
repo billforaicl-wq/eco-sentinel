@@ -141,6 +141,34 @@ def decode_part_capacitance_nf(part: str):
     if not m: return None
     return int(m.group(1))*(10**int(m.group(2)))/1000.0
 
+
+CAP_TO_NF = {"capacitance_pf": 1e-3, "capacitance_nf": 1.0, "capacitance_uf": 1e3}
+
+
+def known_params(comp) -> dict:
+    """器件登记的参数；没登记容值、料号里又写着的，按料号补上。只用来核对，不写回设计。"""
+    nf = decode_part_capacitance_nf(comp.part)
+    if nf is None or any(k in comp.params for k in CAP_TO_NF):
+        return comp.params
+    return {**comp.params, "capacitance_nf": nf}
+
+
+def _without_voltage(part: str):
+    """稳压器料号去掉电压那几位：ME6211C33M5G-N 和 ME6211C50M5G-N 剩下的一样，认不出的返回 None。"""
+    for pattern, _ in _VOLTAGE_PATTERNS:
+        m = pattern.search(part or "")
+        if m:
+            return part[:m.start(1)] + "…" + part[m.end(m.lastindex):]
+    return None
+
+
+def same_fit(new: str, old: str) -> bool:
+    """只看料号，能不能确定封装和引脚没变：同封装的贴片电阻、电容，或者只有电压那几位不同的稳压器。"""
+    if part_family(new) in ("resistor", "capacitor") and part_family(new) == part_family(old):
+        return part_package(new) is not None and part_package(new) == part_package(old)
+    return _without_voltage(new) is not None and _without_voltage(new) == _without_voltage(old)
+
+
 _TOLERANCE_RE = re.compile(r"^(?:(?:0402|0603)W[GA]|0805W8|1206W4)([A-Z])\d{4}|^CL\d{2}[A-Z]\d{3}([A-Z])")
 _TOLERANCE = {"B": 0.1, "D": 0.5, "F": 1.0, "G": 2.0, "J": 5.0, "K": 10.0, "M": 20.0}
 

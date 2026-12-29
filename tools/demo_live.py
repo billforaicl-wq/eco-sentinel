@@ -47,7 +47,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
-from eco_sentinel.adapters import (Classification, ModelAdapter,
+from eco_sentinel.adapters import (CAP_TO_NF, Classification, ModelAdapter,
                                    decode_part_capacitance_nf, decode_part_resistance,
                                    decode_part_voltage, part_family,
                                    run_with_repair, standard_value)
@@ -194,6 +194,9 @@ def derive_order(design, description: str, intent: dict,
                     params["voltage_v"] = v
                 if (r := decode_part_resistance(to_val)) is not None:
                     params["resistance_ohm"] = r
+                if (nf := decode_part_capacitance_nf(to_val)) is not None:
+                    key = next((k for k in CAP_TO_NF if k in comp.params), "capacitance_nf")
+                    params[key] = round(nf / CAP_TO_NF[key], 9)
                 changes.append(Change(type="part_replace", ref=ref,
                                       new_part=to_val, new_params=params,
                                       new_footprint=comp.footprint,
@@ -209,6 +212,15 @@ def derive_order(design, description: str, intent: dict,
                                       new_part=comp.part,
                                       new_params=dict(comp.params),
                                       new_footprint=to_val, affects_nets=nets))
+    merged = []  # 「换成2.2kΩ，料号0402WGF2201TCE」说的是同一件事，并成一条；说的不一样就都留着，由引擎停手
+    for c in changes:
+        twin = next((m for m in merged if (m.type, m.ref, m.new_part, m.new_footprint) == (c.type, c.ref, c.new_part, c.new_footprint)
+                     and c.type == "part_replace" and all(m.new_params.get(k, v) == v for k, v in c.new_params.items())), None)
+        if twin:
+            twin.new_params.update(c.new_params)
+        else:
+            merged.append(c)
+    changes = merged
     # 经 from_dict 构造，保证 asdict 哈希与 plan_from_receipt 复算一致
     return ChangeOrder.from_dict({
         "id": "ECO-DEMO", "description": description,
