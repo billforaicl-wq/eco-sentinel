@@ -390,18 +390,6 @@ def summarize(plan: ApplyPlan, bom_rec: dict, net_rec: dict, drc: dict) -> dict:
 
 
 if __name__ == "__main__":
-    # 用法: eda_apply.py <副本.eprj3> <receipt.json> <change.json>
-    # 换料清单只由 READY+哈希回执生成，不接受手工写死位号。
-    import sys
-    if len(sys.argv) != 4:
-        print("用法: eda_apply.py <副本.eprj3> <receipt.json> <change.json>")
-        raise SystemExit(2)
-    receipt = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
-    order = json.loads(pathlib.Path(sys.argv[3]).read_text(encoding="utf-8"))
-    try:
-        plan = plan_from_receipt(sys.argv[1], receipt, order)
-    except ValueError as e:
-        print("落板闸门拒绝:", e); raise SystemExit(1)
-    print("换料清单（回执驱动）:", plan.replacements)
-    for s_ in build_js_steps(plan):
-        print(f"=== {s_['step']} ==={s_['js']}")
+    # 这个入口以前只验回执哈希就吐落板 JS：触锁回执改成 READY 再重算一遍哈希就能骗过。
+    print("这个入口已关闭。落板请用 tools/eda_executor.py：现场重算结论、要人工确认、重开后逐脚对账。")
+    raise SystemExit(2)

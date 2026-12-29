@@ -111,22 +111,24 @@ class ReconcileOnRealEvidence(unittest.TestCase):
     PLAN = {"R3": "0402WGF2201TCE", "R4": "0402WGF2201TCE"}
 
     def test_live_export_matches_snapshot(self):
-        self.assertEqual(eda_gate.live_binding_diff(DESIGN, evidence("eda-b0-run1", "baseline")), [])
-        self.assertTrue(eda_gate.live_binding_diff(DESIGN, evidence("eda-b1-run1", "afterB1")))
+        # 12-22 那批导出没带网表，只核器件表；逐脚核对见 tests/test_zero_diff.py
+        old = lambda *a: eda_gate.live_binding_diff(DESIGN, evidence(*a), need_pins=False)
+        self.assertEqual(old("eda-b0-run1", "baseline"), [])
+        self.assertTrue(old("eda-b1-run1", "afterB1"))
 
     def test_only_r3_r4_changed(self):
         for run in ("eda-b1-run1", "eda-b1-run2"):
-            rec = eda_gate.reconcile_exports(evidence(run, "baselineB1"), evidence(run, "afterB1"), self.PLAN)
+            rec = eda_gate.reconcile_exports(evidence(run, "baselineB1"), evidence(run, "afterB1"), self.PLAN,
+                                             need_pins=False)
             self.assertTrue(rec["ok"], rec)
             self.assertEqual((rec["changed"], rec["count"], rec["nets"]), (["R3", "R4"], [295, 295], [74, 74]))
 
     def test_lost_u6_or_collateral_fails(self):
         b, a = evidence("eda-b1-run1", "baselineB1"), evidence("eda-b1-run1", "afterB1")
+        ok = lambda x: eda_gate.reconcile_exports(b, x, self.PLAN, need_pins=False)["ok"]
         lost = copy.deepcopy(a); del lost["comps"]["U6"]
-        self.assertFalse(eda_gate.reconcile_exports(b, lost, self.PLAN)["ok"])
         moved = copy.deepcopy(a); moved["comps"]["C10"]["x"] += 1
-        self.assertFalse(eda_gate.reconcile_exports(b, moved, self.PLAN)["ok"])
-        self.assertFalse(eda_gate.reconcile_exports(b, b, self.PLAN)["ok"])
+        self.assertEqual([ok(a), ok(lost), ok(moved), ok(b)], [True, False, False, False])
 
 
 class Executor(unittest.TestCase):

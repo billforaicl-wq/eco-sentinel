@@ -1,0 +1,29 @@
+{
+  "where": "Mac 嘉立创EDA专业版，2026-12-28",
+  "design": "tests/cases/case6_real_rev3_reverify/design.json",
+  "replacements": {
+    "R3": "0402WGF2201TCE",
+    "R4": "0402WGF2201TCE"
+  },
+  "sha256_of": "解压后的原始导出",
+  "runs": [
+    {
+      "name": "run1",
+      "before": "run1-before.json.gz",
+      "after": "run1-after.json.gz",
+      "sha256": {
+        "run1-before.json.gz": "52ef4e162d38c834e6c27d5194929343171ec24c9f871e7cca3bfb27ab104d00",
+        "run1-after.json.gz": "10bba2ea1f1574f1b515025661f07919dd61523a615b4514e438a82cd13993e9"
+      }
+    },
+    {
+      "name": "run2",
+      "before": "run2-before.json.gz",
+      "after": "run2-after.json.gz",
+      "sha256": {
+        "run2-before.json.gz": "0eea4c3c78bbd203d71ed82b8c977dcaa76783be93101f24b08d672da7dbe1d3",
+        "run2-after.json.gz": "85f2759f1ff5461f8c2d25fe61835f3c94edb5dc206edeba6a77e0e81d88db36"
+      }
+    }
+  ]
+}
