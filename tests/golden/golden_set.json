@@ -483,7 +483,7 @@
       "change": {
         "type": "part_replace",
         "ref": "LED1",
-        "new_part": "LED-0603",
+        "new_part": "NCD0402R1",
         "new_params": {},
         "affects_nets": [
           "COL0",

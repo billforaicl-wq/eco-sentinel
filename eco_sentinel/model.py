@@ -8,6 +8,7 @@ EDA 导出的网表/BOM 映射到同一组结构（见 io.py）。
 from __future__ import annotations
 
 import copy
+import json
 from dataclasses import dataclass, field
 
 
@@ -146,6 +147,25 @@ class Design:
         return copy.deepcopy(self)
 
 
+_SHAPE_NAMES = {str: "文字", dict: "字典 {}", list: "列表 []"}
+_CHANGE_SHAPE = {"type": str, "ref": str, "field": str, "new_part": str, "new_footprint": str,
+                 "new_params": dict, "affects_nets": list, "new_position": dict}
+_ORDER_SHAPE = {"id": str, "description": str, "changes": list, "waivers": list, "intent": dict, "intent_gate_status": str}
+
+
+def _check_shape(d, shape: dict, where: str, required=()) -> dict:
+    """手写的变更单写坏了，说清楚是哪一条的哪个字段，不甩一屏报错。"""
+    if not isinstance(d, dict):
+        raise ValueError(f"{where}应该是字典 {{}}，写成了 {json.dumps(d, ensure_ascii=False)}")
+    for key in required:
+        if key not in d:
+            raise ValueError(f"{where}缺字段 {key}")
+    for key, kind in shape.items():
+        if key in d and not isinstance(d[key], kind):
+            raise ValueError(f"{where}的 {key} 应该是{_SHAPE_NAMES[kind]}，写成了 {json.dumps(d[key], ensure_ascii=False)}")
+    return d
+
+
 @dataclass
 class Change:
     type: str  # param_change | part_replace | net_change
@@ -173,7 +193,8 @@ class Change:
     }
 
     @classmethod
-    def from_dict(cls, d: dict) -> "Change":
+    def from_dict(cls, d: dict, where: str = "变更条目") -> "Change":
+        _check_shape(d, _CHANGE_SHAPE, where, ("type", "ref"))
         allowed = cls._ALLOWED.get(d.get("type"), {"type", "ref"})
         return cls(
             type=d["type"],
@@ -198,7 +219,8 @@ class Waiver:
     reason: str
 
     @classmethod
-    def from_dict(cls, d: dict) -> "Waiver":
+    def from_dict(cls, d: dict, where: str = "豁免") -> "Waiver":
+        _check_shape(d, {"target": str, "approver": str, "reason": str}, where, ("target",))
         return cls(target=d["target"], approver=d.get("approver", ""), reason=d.get("reason", ""))
 
     # 非人工 approver 黑名单：即使误入名单也不得自签（P0-7）
@@ -233,11 +255,12 @@ class ChangeOrder:
 
     @classmethod
     def from_dict(cls, d: dict) -> "ChangeOrder":
+        _check_shape(d, _ORDER_SHAPE, "变更单")
         return cls(
             id=d.get("id", ""),
             description=d.get("description", ""),
-            changes=[Change.from_dict(c) for c in d.get("changes", [])],
-            waivers=[Waiver.from_dict(w) for w in d.get("waivers", [])],
+            changes=[Change.from_dict(c, f"第 {i} 条变更") for i, c in enumerate(d.get("changes", []), 1)],
+            waivers=[Waiver.from_dict(w, f"第 {i} 条豁免") for i, w in enumerate(d.get("waivers", []), 1)],
             intent=dict(d.get("intent", {})),
             intent_gate_status=d.get("intent_gate_status", ""),
             extra_keys=sorted(set(d) - {"id", "description", "changes", "waivers",

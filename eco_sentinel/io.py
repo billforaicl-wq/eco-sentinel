@@ -17,14 +17,24 @@ from pathlib import Path
 from .model import ChangeOrder, Design
 
 
+def _load(path: str | Path, build):
+    """读 JSON 并建对象；写坏了报文件名和位置（ValueError），由命令行入口打印成一句话。"""
+    try:
+        return build(json.loads(Path(path).read_text(encoding="utf-8")))
+    except json.JSONDecodeError as e:
+        raise ValueError(f"{Path(path).name} 不是合法的 JSON：第 {e.lineno} 行第 {e.colno} 个字符附近") from e
+    except KeyError as e:
+        raise ValueError(f"{Path(path).name} 缺字段 {e}") from e
+    except (AttributeError, TypeError, ValueError) as e:
+        raise ValueError(f"{Path(path).name}：{e}") from e
+
+
 def load_design(path: str | Path) -> Design:
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    return Design.from_dict(data)
+    return _load(path, Design.from_dict)
 
 
 def load_change_order(path: str | Path) -> ChangeOrder:
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    return ChangeOrder.from_dict(data)
+    return _load(path, ChangeOrder.from_dict)
 
 
 def load_bom_csv(path: str | Path) -> list:

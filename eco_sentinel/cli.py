@@ -41,6 +41,14 @@ def brief(case_dir: str | Path, receipt: dict) -> str:
 
 
 def main(argv: list | None = None) -> int:
+    try:
+        return _main(argv)
+    except (OSError, ValueError) as e:  # 文件不在、JSON 写坏、字段类型不对
+        print(f"读不了，没有出回执：{e}", file=sys.stderr)
+        return 2
+
+
+def _main(argv: list | None) -> int:
     parser = argparse.ArgumentParser(prog="eco-sentinel", description="改版哨兵 ECO Sentinel")
     sub = parser.add_subparsers(dest="command", required=True)
     p_case = sub.add_parser("run-case", help="运行单个测试案例并打印回执 JSON")

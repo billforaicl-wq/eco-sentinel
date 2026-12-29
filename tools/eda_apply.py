@@ -34,6 +34,8 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from eco_sentinel.adapters import unsaid
+from eco_sentinel.engine import order_targets
 from eco_sentinel.model import ChangeOrder
 from eco_sentinel.receipt import _canonical_hash, hash_of_saved
 
@@ -131,9 +133,18 @@ def plan_from_receipt(project_copy: str, receipt: dict, order: dict,
                              "不静默丢弃，拒绝落板")
         if ch["ref"] in replacements:
             raise ValueError(f"{ch['ref']} 重复 part_replace 条目，拒绝落板")
+        if ch.get("new_position"):
+            raise ValueError(f"{ch['ref']} 还要挪位，执行器只会换料，不静默丢弃，拒绝落板")
+        if design is not None and ch.get("new_footprint", "") != design.component(ch["ref"]).footprint:
+            raise ValueError(f"{ch['ref']} 换了封装，执行器只做同封装换料，拒绝落板")
         replacements[ch["ref"]] = ch.get("new_part", "")
     if not replacements:
         raise ValueError("回执无 part_replace 条目，无换料清单，拒绝落板")
+    if design is not None and not order.get("intent"):  # 手写的变更单：确认表上的原话得真说过这几处
+        lost = unsaid(order_targets(design, ChangeOrder.from_dict(order)), order.get("description", ""),
+                      {c.ref: c.part for c in design.components})
+        if lost:
+            raise ValueError(f"原话里找不到 {'、'.join(lost)} 的这处改动，不知道是谁要改的，拒绝落板")
     plan = ApplyPlan(project_copy, replacements, *([] if design is None else [pcb_only_of(design)]))
     errs = validate_plan(plan)
     if errs:

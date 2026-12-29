@@ -12,8 +12,8 @@ from dataclasses import asdict
 
 from .adapters import (_REFDES_RE, ModelAdapter, RuleEngineAdapter, _parse_quantity,
                        decode_part_resistance, decode_part_voltage, footprint_package, part_package,
-                       mentioned_refdes, part_family, quantities_in_text,
-                       validate_intent)
+                       mentioned_refdes, order_text_errors, part_family, quantities_in_text,
+                       standard_value, unsaid, validate_intent)
 from .constraints import find_touches, make_signoff_sheet, validate_constraint_ledger
 from .graph import compute_impact
 from .model import ChangeOrder, Design, Verification
@@ -170,6 +170,26 @@ def _value_errors(ref: str, key: str, val, existing=None) -> list:
     return []
 
 
+_PARAM_UNITS = {"resistance_ohm": "Ω", "capacitance_pf": "pF", "capacitance_nf": "nF", "capacitance_uf": "uF",
+                "voltage_v": "V", "vout": "V", "vin": "V", "supply_v": "V", "hold_current_a": "A", "frequency_hz": "Hz"}
+
+
+def order_targets(design: Design, order: ChangeOrder) -> list:
+    """把变更条目写成「位号 从什么 到什么」，拿去跟原话对。"""
+    out = []
+    for ch in order.changes:
+        comp = next((c for c in design.components if c.ref == ch.ref), None)
+        if comp is None:
+            continue
+        for key, val in {**ch.new_params, **({ch.param: ch.new} if ch.param else {})}.items():
+            nums = [v if isinstance(v, (int, float)) and not isinstance(v, bool) else None for v in (comp.params.get(key), val)]
+            out.append({"refdes": ch.ref, **{k: "" if v is None else format(v, ".12g") + _PARAM_UNITS.get(key, "")
+                                             for k, v in zip(("from_val", "to_val"), nums)}})
+        if ch.new_part:
+            out.append({"refdes": ch.ref, "from_val": comp.part, "to_val": ch.new_part})
+    return out
+
+
 def _intent_errors(design: Design, order: ChangeOrder) -> list:
     """模型意图进执行链对账（P0-1）：拒答/熔断/漏项/值不一致即停手。"""
     errors = []
@@ -186,10 +206,14 @@ def _intent_errors(design: Design, order: ChangeOrder) -> list:
         errors.append("模型意图输出门熔断（SCHEMA_REJECTED），转人工待签核")
         return errors
     if not order.intent:
-        # 变更单是人写的：不逐词核，但说明里写着「不要换」「没定」照样停手
+        # 变更单是人写的：不逐词核，但说明里写着「不要换」「没定」，或者写的数跟条目对不上，照样停手
         spans = [(m.start(1), m.group(1)) for m in _REFDES_RE.finditer((order.description or "").upper())]
-        return errors + tone_errors(
-            order.description, lambda a, b: any(a <= p < b and r in change_refs for p, r in spans))
+        errors += tone_errors(order.description, lambda a, b: any(a <= p < b and r in change_refs for p, r in spans))
+        targets, part_of = order_targets(design, order), {c.ref: c.part for c in design.components}
+        errors += order_text_errors(targets, order.description, {r: part_of[r] for r in change_refs & set(part_of)},
+                                    [n.name for n in design.nets])
+        lost = unsaid(targets, order.description, part_of) if order.description else []
+        return errors + ([f"原话里找不到 {'、'.join(lost)} 的这处改动，停手待签核"] if lost else [])
     gate_errors = validate_intent(order.intent, refs, source_text=order.description,
                                   part_of={c.ref: c.part for c in design.components},
                                   names=[n.name for n in design.nets])
@@ -340,7 +364,10 @@ def validate_order(design: Design, order: ChangeOrder) -> list:
                 errors.append(f"{ch.ref} param_change 未指明参数也未改成本，拒绝执行")
         elif ch.type == "part_replace":
             if not ch.new_part:
-                errors.append(f"{ch.ref} part_replace 未给出新料号，拒绝执行")
+                odd = next((v for k, v in ch.new_params.items() if k in ("resistance_ohm",) or k.startswith("capacitance")), None)
+                errors.append(f"{ch.ref} part_replace 未给出新料号，拒绝执行" + (
+                    f"（{odd:g}{_PARAM_UNITS.get(next(iter(ch.new_params)), '')} 不是 E24/E96 标准值，推不出现成料号，请直接写料号）"
+                    if isinstance(odd, (int, float)) and not standard_value(odd) else ""))
             missing = crit.get(ch.ref, set()) - set(ch.new_params)
             if missing:
                 errors.append(
@@ -599,6 +626,11 @@ class Sentinel:
 
         # 未被锁定约束拦下：副本改版生效，增量复验受影响项
         reverified, pending, waived = [], [], []
+        # 引脚兼容从料号编码里推不出来：换了别的料号又只有变更单自己说兼容的，回执要写明
+        self_told = [ch.ref for ch in order.changes if ch.new_params.get("pin_compatible") is True
+                     and ch.new_part != design.component(ch.ref).part]
+        warnings += [f"{r} 换成 {ch.new_part}，引脚兼容只有变更单自报，签字前请对规格书" for r in self_told
+                     for ch in order.changes if ch.ref == r]
         details = {}
         ver_by_id = {v.id: v for v in design.verifications}
         for vid in impacted:
@@ -610,7 +642,11 @@ class Sentinel:
                 )
                 details[vid] = f"人工豁免（{waiver.approver}）：{waiver.reason}"
                 continue
+            check = ver_by_id[vid].check
             ok, detail = run_check(after, ver_by_id[vid])
+            told = [r for r in self_told if check.get("type") == "pin_compatible" and r in (check.get("refs") or [check.get("ref")])]
+            if told:
+                detail += "（变更单自报，没有核对规格书）"
             details[vid] = detail
             if ok:
                 reverified.append(vid)

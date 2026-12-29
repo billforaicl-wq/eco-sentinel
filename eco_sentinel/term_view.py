@@ -22,12 +22,14 @@ def lines(result: dict, design, color: bool = True) -> list:
     r, names = result["receipt"], {v.id: _short(v.name) for v in design.verifications}
     show = lambda ids: " · ".join(names.get(i, i) for i in ids)
     out = [f"{c(DIM, '原话' if 'heard' in result else '你说')}      {c(BOLD, result['utterance'])}"]
-    intent = result.get("intent") or {}
+    intent = result["intent"] if isinstance(result.get("intent"), dict) else {}  # 模型可能吐出列表或一段话
     if intent.get("intent_type") == "INSUFFICIENT_EVIDENCE":
-        out.append(f"{c(DIM, '模型听懂')}  信息不足，缺：{'、'.join(intent.get('missing_info', []))}")
+        lack = intent.get("missing_info")
+        out.append(f"{c(DIM, '模型听懂')}  信息不足，缺：{'、'.join(map(str, lack)) if isinstance(lack, list) else lack}")
     else:
         got = " ｜ ".join(f"{t.get('refdes')} {t.get('from_val')} → {t.get('to_val')}"
-                         for t in intent.get("targets") or [] if isinstance(t, dict))
+                         for t in (intent.get("targets") if isinstance(intent.get("targets"), list) else [])
+                         if isinstance(t, dict))
         src = result["mode"] + "".join(f" · {x}" for x in (
             result.get("model_version"), f"{result['elapsed_s']:.1f}s" if result.get("elapsed_s") else None) if x)
         out.append(f"{c(DIM, result.get('heard', '模型听懂'))}  {got or '没有可执行的意图'}   {c(DIM, src)}")

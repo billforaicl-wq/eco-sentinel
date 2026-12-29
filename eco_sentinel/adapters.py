@@ -113,6 +113,18 @@ def footprint_package(footprint: str):
     return m.group(1) if m else None
 
 
+_E24 = {10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82, 91}
+_E96 = {round(100 * 10 ** (k / 96)) for k in range(96)}
+
+
+def standard_value(q: float) -> bool:
+    """是不是 E24/E96 标准值。2.25kΩ 这种没有现成料，不能按编码硬推一个料号出来。"""
+    if not q or q <= 0:
+        return False
+    mant = q / 10 ** math.floor(math.log10(q) + 1e-9)  # 1.0 ~ 9.99
+    return any(abs(mant * k - round(mant * k)) < 1e-6 and round(mant * k) in s for k, s in ((10, _E24), (100, _E96)))
+
+
 def decode_part_resistance(part: str):
     """从电阻料号编码解阻值（Ω），解不出返回 None。"""
     for pattern in _RESISTOR_PATTERNS:
@@ -286,6 +298,46 @@ def _claimer(targets, refs, part_of, names):
     return claimed
 
 
+def _old_values(parts) -> list:
+    """写在旧值位置上的量值：[(位置, 原文)]。"""
+    return [(a + m.start(), m.group(0)) for a, _, c in parts
+            for m in re.finditer(r"(?<![A-Za-z0-9.\-])\d[\dA-Za-zΩµμ.]*", c)
+            if _parse_quantity(m.group(0)) is not None
+            and (_OLD_BEFORE_RE.search(c[:m.start()]) or _OLD_AFTER_RE.match(c[m.end():]))]
+
+
+def order_text_errors(targets, source_text, part_of=None, names=()) -> list:
+    """手写变更单（没有模型意图）：原话里写了数的，都要跟条目对得上，旧值新值不能写反。"""
+    text, part_of, errors = norm_units(source_text), part_of or {}, []
+    claimed = _claimer(targets, {t["refdes"] for t in targets}, part_of, {str(n).upper() for n in names})
+    said = [m.group(0).strip() for m in _LEAD_QTY_RE.finditer(text)]
+    said += [w for w in re.findall(r"[A-Za-z0-9.\-]{8,}", text) if _facts(w)]  # 料号编码里写着的阻值、电压
+    for word in dict.fromkeys(said):
+        if not claimed(word.replace(" ", "")):
+            errors.append(f"原话写着 {word}，变更条目里没有对应的改动，两边对不上，停手待签核")
+    now = [f for t in targets for f in _facts(t["from_val"])]
+    for _, word in _old_values(clauses(text)):
+        if now and not any(_same(q, x) for q, _ in _facts(word) for x, _ in now) \
+                and not (re.fullmatch(r"[\d.]+", word) and _head(word) in {_head(t["from_val"]) for t in targets}):
+            errors.append(f"原话说原来是 {word}，跟板上的 {'、'.join(dict.fromkeys(t['from_val'] for t in targets))} 对不上，停手待签核")
+    return errors
+
+
+def unsaid(targets, source_text, part_of) -> list:
+    """落板前查：哪几处改动在原话里找不到（位号或现料号、新值或新料号）。换同型号的只要提到是哪颗。"""
+    text, out = norm_units(source_text), []
+    words = re.findall(r"[A-Za-z0-9.\-Ωµμ]+", text)
+    for ref in dict.fromkeys(t["refdes"] for t in targets):
+        mine, part = [t for t in targets if t["refdes"] == ref], part_of.get(ref) or ""
+        named = ref in {w.upper() for w in words} or (part and part in text)
+        new = all(t["from_val"] == t["to_val"] for t in mine) or any(
+            (len(w) >= 5 and t["to_val"].upper().startswith(w.upper()))
+            or any(_same(q, x) for q, _ in _facts(w) for x, _ in _facts(t["to_val"])) for t in mine for w in words)
+        if not (named and new):
+            out.append(ref)
+    return out
+
+
 def _clause_errors(targets, whitelist, source_text, part_of=None, names=()):
     """按位号绑定核对（不再要求位号与新值在同一分句）。
 
@@ -323,13 +375,7 @@ def _clause_errors(targets, whitelist, source_text, part_of=None, names=()):
     if "分别" in text or "依次" in text:
         errors.append("分句核对：含「分别/依次」的并列赋值不自动配对，停手请逐个写明")
     parts = clauses(source_text)
-    old = []  # 写在旧值位置上的量值
-    for a, b, c in parts:
-        for m in re.finditer(r"(?<![A-Za-z0-9.\-])\d[\dA-Za-zΩµμ.]*", c):
-            if _parse_quantity(m.group(0)) is not None and (
-                    _OLD_BEFORE_RE.search(c[:m.start()]) or _OLD_AFTER_RE.match(c[m.end():])):
-                old.append((a + m.start(), m.group(0)))
-    claimed = []
+    old, claimed = _old_values(parts), []
     for t in targets:
         ref = t.get("refdes")
         if ref not in whitelist:
@@ -419,7 +465,7 @@ def validate_intent(payload: dict, refdes_whitelist: set, source_text: str = "",
             errors.append(f"targets[{i}] 不是对象")
             continue
         ref = t.get("refdes")
-        if ref not in refdes_whitelist:
+        if not isinstance(ref, str) or ref not in refdes_whitelist:
             errors.append(f"targets[{i}].refdes {ref!r} 不在当前网表位号白名单内")
         else:
             target_refs.add(ref)
@@ -440,8 +486,9 @@ def validate_intent(payload: dict, refdes_whitelist: set, source_text: str = "",
             elif _norm_text(span) not in _norm_text(source_text):
                 errors.append(f"targets[{i}].source_span 不是变更单原文子串: {span!r}")
     if source_text:
-        errors.extend(_clause_errors([t for t in targets if isinstance(t, dict)],
-                                     refdes_whitelist, source_text, part_of, names))
+        whole = [t for t in targets if isinstance(t, dict)
+                 and all(isinstance(t.get(k), str) for k in ("refdes", "attribute", "from_val", "to_val"))]
+        errors.extend(_clause_errors(whole, refdes_whitelist, source_text, part_of, names))
         mentioned = mentioned_refdes(source_text, refdes_whitelist)
         missing = sorted(mentioned - target_refs)
         if missing:

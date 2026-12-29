@@ -321,19 +321,19 @@ class TestP07WaiverSelfSign(NoPassMixin, unittest.TestCase):
                    new_footprint=fp)]
 
     def test_ai_approver_does_not_unblock(self):
-        r = run(REV3, self._fuse_change(), desc="F1 保险丝换 0R 跳线",
+        r = run(REV3, self._fuse_change(), desc="F1 保险丝换成 0R-JUMPER 跳线",
                 waivers=[dict(target="C-FUSE-F1", approver="AI", reason="ok")])
         self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF", r.to_dict())
         self.assertFalse(r.applied)
 
     def test_unlisted_approver_does_not_unblock(self):
-        r = run(REV3, self._fuse_change(), desc="F1 保险丝换 0R 跳线",
+        r = run(REV3, self._fuse_change(), desc="F1 保险丝换成 0R-JUMPER 跳线",
                 waivers=[dict(target="C-FUSE-F1", approver="路人甲", reason="ok")])
         self.assertEqual(r.status, "BLOCKED_PENDING_SIGNOFF", r.to_dict())
         self.assertFalse(r.applied)
 
     def test_listed_human_approver_unblocks(self):
-        r = run(REV3, self._fuse_change(), desc="F1 保险丝换 0R 跳线",
+        r = run(REV3, self._fuse_change(), desc="F1 保险丝换成 0R-JUMPER 跳线",
                 waivers=[dict(target="C-FUSE-F1", approver="Bill",
                               reason="人工批准测试豁免路径")])
         self.assertNotEqual(r.status, "BLOCKED_PENDING_SIGNOFF", r.to_dict())

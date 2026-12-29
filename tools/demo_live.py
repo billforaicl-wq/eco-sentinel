@@ -50,7 +50,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from eco_sentinel.adapters import (Classification, ModelAdapter,
                                    decode_part_capacitance_nf, decode_part_resistance,
                                    decode_part_voltage, part_family,
-                                   run_with_repair)
+                                   run_with_repair, standard_value)
 from eco_sentinel import term_view
 from eco_sentinel.engine import Sentinel, _parse_quantity
 from eco_sentinel.io import load_design
@@ -159,7 +159,9 @@ def derive_order(design, description: str, intent: dict,
                     val = round(nf * {"capacitance_pf": 1e3, "capacitance_nf": 1.0,
                                       "capacitance_uf": 1e-3}[key], 9)
                     part = _capacitor_part_for(comp, nf)
-                    if part:
+                    odd = decode_part_capacitance_nf(comp.part) is not None and not standard_value(qty)
+                    if part or odd:  # 不是标准值就没有现成料：料号留空，引擎停手说明
+                        part = "" if odd else part
                         changes.append(Change(type="part_replace", ref=ref, new_part=part,
                             new_params={key: val},
                             new_footprint=comp.footprint, affects_nets=nets))
@@ -168,7 +170,9 @@ def derive_order(design, description: str, intent: dict,
                             param=key, new=val, affects_nets=nets))
                 else:
                     part = _resistor_part_for(comp, qty) if qty else None
-                    if part:
+                    odd = decode_part_resistance(comp.part) is not None and not standard_value(qty)
+                    if part or odd:
+                        part = "" if odd else part
                         changes.append(Change(type="part_replace", ref=ref, new_part=part,
                             new_params={"resistance_ohm": qty},
                             new_footprint=comp.footprint, affects_nets=nets))
@@ -225,11 +229,12 @@ def run_case(design, case: dict, produce, mode: str) -> dict:
     gate = run_with_repair(produce, whitelist, source_text=case["utterance"],
                            part_of={c.ref: c.part for c in design.components},
                            names=[n.name for n in design.nets])
+    if not isinstance(gate["payload"], dict):  # 模型吐出列表、数字：门已熔断，这里只求不崩、照样出停手回执
+        gate["payload"] = {"raw": gate["payload"]}
     order = derive_order(design, case["utterance"], gate["payload"], gate["status"])
     category = {"PARAM_CHANGE": "param_change", "POWER_RAIL_CHANGE": "power_change",
                 "CONNECTOR_CHANGE": "interface_change",
-                "COMPONENT_SWAP": "part_substitute"}.get(
-                    (gate["payload"] or {}).get("intent_type", ""), "other")
+                "COMPONENT_SWAP": "part_substitute"}.get(str(gate["payload"].get("intent_type")), "other")
     receipt = Sentinel(adapter=_Adapter(category)).process(
         design, order, case=f"demo-{case['id']}")
     receipt.model_entry = {

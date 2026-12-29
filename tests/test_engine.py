@@ -159,7 +159,7 @@ class TestFailClosed(unittest.TestCase):
 
     def test_led_current_uses_after_design_rail(self):
         """豁免电压锁改 5V 后 LED 复验按 5V 算：12mA 超限不得报合格。"""
-        r = self._run({"id": "FC-2", "description": "改 5V",
+        r = self._run({"id": "FC-2", "description": "U2 换成 AMS1117-5.0，R3 由 330Ω 改为 250Ω",
                        "changes": [
                            {"type": "part_replace", "ref": "U2", "new_part": "AMS1117-5.0",
                             "new_params": {"vout": 5.0}, "new_footprint": "SOT-223"},
